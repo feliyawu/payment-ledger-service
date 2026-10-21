@@ -7,7 +7,7 @@ No employer code, data, or internal naming may be used in this repository.
 
 - Show correct money movement: double-entry accounting, idempotency, safe concurrency.
 - Show production habits: tests, migrations, CI, observability, documented design decisions.
-- Keep scope small. No UI. API + Swagger only.
+- Keep scope small. Backend-first: API + Swagger. A small demo UI ("Ledger Explorer") is the last milestone only; it must not contain business logic.
 
 ## Tech stack
 

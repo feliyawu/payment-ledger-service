@@ -47,4 +47,16 @@ TODO. Architecture Decision Records will live in [`docs/adr/`](docs/adr/).
 
 ## Roadmap
 
-TODO
+| # | Milestone | Status |
+|---|---|---|
+| 1 | Project skeleton: Maven, Docker Compose, Flyway, CI, Testcontainers | Done |
+| 2 | Accounts: create/fetch, RFC 7807 errors | Done |
+| 3 | Double-entry ledger: journal entries, append-only ledger lines | Planned |
+| 4 | Transfers: pessimistic locking in ascending id order, no negative balances | Planned |
+| 5 | Idempotency keys: replay same request, 409 on payload mismatch | Planned |
+| 6 | Parallel reconciliation job | Planned |
+| 7 | Transactional outbox + Kafka | Planned |
+| 8 | Redis balance cache | Planned |
+| 9 | Observability: Prometheus, OpenTelemetry | Stretch |
+| 10 | k6 load tests + Cloud Run deploy | Stretch |
+| 11 | Ledger Explorer: small demo UI (React + Vite), served by Spring Boot | Last |
