@@ -42,6 +42,15 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
+    void domainExceptionReturns422Problem() throws Exception {
+        mockMvc.perform(get("/rule"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.title").value("Business rule violated"))
+                .andExpect(jsonPath("$.detail").value("rule broken"));
+    }
+
+    @Test
     void invalidBodyReturns400WithFieldErrors() throws Exception {
         mockMvc.perform(post("/things")
                         .header("Idempotency-Key", "k1")
@@ -70,6 +79,11 @@ class GlobalExceptionHandlerTest {
         @GetMapping("/things/{id}")
         String get(@PathVariable long id) {
             throw new NotFoundException("Thing", id);
+        }
+
+        @GetMapping("/rule")
+        String rule() {
+            throw new DomainException("rule broken");
         }
 
         @PostMapping("/things")
