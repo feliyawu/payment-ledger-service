@@ -1,0 +1,50 @@
+# Payment Ledger Service
+
+A double-entry payment ledger API built as a personal learning and portfolio project.
+It focuses on correct money movement: double-entry accounting, idempotent writes, and safe concurrency.
+
+> Status: Milestone 1, project skeleton. No domain features yet.
+
+## Tech stack
+
+- Java 21, Spring Boot 3.5, Maven (wrapper included)
+- PostgreSQL 16, Flyway migrations
+- JUnit 5, Mockito, Testcontainers
+- Docker Compose, GitHub Actions
+- Planned: Kafka (outbox pattern), Redis, OpenTelemetry/Prometheus, k6, GCP Cloud Run
+
+## Run locally
+
+Prerequisites: JDK 21 and Docker.
+
+```bash
+cp .env.example .env          # then set DB_PASSWORD
+docker compose up -d          # starts PostgreSQL
+./mvnw spring-boot:run        # Windows PowerShell: .\mvnw.cmd spring-boot:run
+```
+
+- Health: http://localhost:8080/actuator/health
+- Swagger UI: http://localhost:8080/swagger-ui.html
+
+## Run tests
+
+```bash
+./mvnw verify
+```
+
+Integration tests (`*IT`) start a real PostgreSQL in Docker via Testcontainers, so Docker must be running.
+
+## Troubleshooting
+
+- **`password authentication failed for user "ledger"`**: another PostgreSQL (e.g. a native install)
+  already listens on port 5432, so the app connects to it instead of the container.
+  Set `DB_PORT` to a free port in `.env` (e.g. `5440`), then `docker compose up -d` again.
+- **Port 8080 already in use**: set `SERVER_PORT=8081` in `.env`.
+
+## Design decisions
+
+TODO. Architecture Decision Records will live in [`docs/adr/`](docs/adr/).
+
+## Roadmap
+
+TODO
