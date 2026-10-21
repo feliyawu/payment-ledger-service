@@ -3,15 +3,20 @@ package io.ledger.common;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
+import org.springframework.core.MethodParameter;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.validation.method.ParameterErrors;
+import org.springframework.validation.method.ParameterValidationResult;
 import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
+import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
 /**
@@ -36,9 +41,42 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         ex.getBindingResult().getFieldErrors()
                 .forEach(error -> errors.putIfAbsent(error.getField(), error.getDefaultMessage()));
 
-        ProblemDetail problem = ex.getBody();
+        return handleExceptionInternal(ex, withErrors(ex.getBody(), errors), headers, status, request);
+    }
+
+    // Raised instead of MethodArgumentNotValidException when the handler method also has
+    // constraints on plain parameters (e.g. @NotBlank on a header): Spring validates the
+    // whole method at once.
+    @Override
+    protected ResponseEntity<Object> handleHandlerMethodValidationException(
+            HandlerMethodValidationException ex, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
+        Map<String, String> errors = new LinkedHashMap<>();
+        for (ParameterValidationResult result : ex.getParameterValidationResults()) {
+            if (result instanceof ParameterErrors parameterErrors) {
+                parameterErrors.getFieldErrors()
+                        .forEach(error -> errors.putIfAbsent(error.getField(), error.getDefaultMessage()));
+            } else {
+                String name = parameterName(result.getMethodParameter());
+                result.getResolvableErrors()
+                        .forEach(error -> errors.putIfAbsent(name, error.getDefaultMessage()));
+            }
+        }
+
+        return handleExceptionInternal(ex, withErrors(ex.getBody(), errors), headers, status, request);
+    }
+
+    private static ProblemDetail withErrors(ProblemDetail problem, Map<String, String> errors) {
         problem.setDetail("Request validation failed");
         problem.setProperty("errors", errors);
-        return handleExceptionInternal(ex, problem, headers, status, request);
+        return problem;
+    }
+
+    // Report headers by their HTTP name (e.g. "Idempotency-Key"), not the Java parameter name.
+    private static String parameterName(MethodParameter parameter) {
+        RequestHeader header = parameter.getParameterAnnotation(RequestHeader.class);
+        if (header != null && !header.name().isEmpty()) {
+            return header.name();
+        }
+        return parameter.getParameterName();
     }
 }
