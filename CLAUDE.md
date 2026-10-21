@@ -44,7 +44,8 @@ No employer code, data, or internal naming may be used in this repository.
 ## How to work with me (learning mode)
 
 - I am learning. Before writing code for a new feature, propose a short plan and wait for my approval.
-- I write the core domain logic (transfer, locking, idempotency) myself. You help with boilerplate, tests, reviews, and explanations.
+- You write the code, including core domain logic. Afterwards, explain the core logic (transfer, locking, idempotency) line by line; I review and ask questions.
+- After each milestone, give me 3–5 interview-style practice questions about it.
 - Keep each change small enough to review in one sitting. One feature per commit.
 - When you choose between alternatives, explain the trade-off in 2–3 sentences.
 - Record significant design decisions in `docs/adr/NNNN-title.md`.
