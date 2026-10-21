@@ -45,8 +45,8 @@ class LedgerPostingIT {
                 new PostingLine(alice, 100_000)));
 
         assertThat(entry.getId()).isNotNull();
-        assertThat(balance(alice)).isEqualTo(100_000);
-        assertThat(balance(funding)).isEqualTo(-100_000);
+        assertThat(balance(alice)).isEqualTo(100_000).isEqualTo(ledgerService.derivedBalanceOf(alice));
+        assertThat(balance(funding)).isEqualTo(-100_000).isEqualTo(ledgerService.derivedBalanceOf(funding));
     }
 
     @Test

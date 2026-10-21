@@ -52,7 +52,7 @@ TODO. Architecture Decision Records will live in [`docs/adr/`](docs/adr/).
 | 1 | Project skeleton: Maven, Docker Compose, Flyway, CI, Testcontainers | Done |
 | 2 | Accounts: create/fetch, RFC 7807 errors | Done |
 | 3 | Double-entry ledger: journal entries, append-only ledger lines | Done |
-| 4 | Transfers: pessimistic locking in ascending id order, no negative balances | Planned |
+| 4 | Transfers: pessimistic locking in ascending id order, no negative balances | Done |
 | 5 | Idempotency keys: replay same request, 409 on payload mismatch | Planned |
 | 6 | Parallel reconciliation job | Planned |
 | 7 | Transactional outbox + Kafka | Planned |

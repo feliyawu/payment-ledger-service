@@ -37,6 +37,10 @@ public class Account {
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
+    /** Cached SUM of this account's ledger lines, in minor units. */
+    @Column(nullable = false)
+    private long balance;
+
     protected Account() {
         // for JPA
     }
@@ -66,5 +70,18 @@ public class Account {
 
     public Instant getCreatedAt() {
         return createdAt;
+    }
+
+    public long getBalance() {
+        return balance;
+    }
+
+    /**
+     * Keeps the cached balance in step with a ledger posting. Only {@code LedgerService} calls this,
+     * in the same transaction as the ledger lines and while holding this account's row lock.
+     * Balance rules (e.g. no negative balance) are checked by the service, not here.
+     */
+    public void applyLedgerDelta(long delta) {
+        this.balance = Math.addExact(this.balance, delta);
     }
 }

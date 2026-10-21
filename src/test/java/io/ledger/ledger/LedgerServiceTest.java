@@ -5,11 +5,12 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
-import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -22,14 +23,16 @@ import io.ledger.common.NotFoundException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
 /**
- * Specification of the posting rules in {@link LedgerService#post}. Accounts 1 and 2 use IDR,
- * account 3 uses USD, account 99 does not exist.
+ * Specification of {@link LedgerService#post}. Fixtures (fresh per test):
+ * 1 = SYSTEM IDR (balance 0), 2 = CUSTOMER IDR (balance 0), 3 = CUSTOMER USD,
+ * 4 = CUSTOMER IDR with balance 5_000. Account 99 does not exist.
  */
 @ExtendWith(MockitoExtension.class)
 class LedgerServiceTest {
@@ -46,54 +49,87 @@ class LedgerServiceTest {
     @InjectMocks
     private LedgerService ledgerService;
 
-    private final Map<Long, Account> accounts = Map.of(
-            1L, account(1L, "IDR"),
-            2L, account(2L, "IDR"),
-            3L, account(3L, "USD"));
+    private final Map<Long, Account> accounts = new HashMap<>();
 
-    // Lenient: the rules may be checked in any order, so not every stub is used by every test.
     @BeforeEach
-    void stubRepositories() {
-        lenient().when(accountRepository.findAllById(any())).thenAnswer(invocation -> {
-            Iterable<Long> ids = invocation.getArgument(0);
-            List<Account> found = new ArrayList<>();
-            ids.forEach(id -> {
-                if (accounts.containsKey(id)) {
-                    found.add(accounts.get(id));
-                }
-            });
-            return found;
-        });
-        lenient().when(accountRepository.findById(anyLong()))
+    void setUp() {
+        accounts.put(1L, account(1L, AccountType.SYSTEM, "IDR", 0));
+        accounts.put(2L, account(2L, AccountType.CUSTOMER, "IDR", 0));
+        accounts.put(3L, account(3L, AccountType.CUSTOMER, "USD", 0));
+        accounts.put(4L, account(4L, AccountType.CUSTOMER, "IDR", 5_000));
+
+        // Lenient: rejected postings stop before some stubs are used.
+        lenient().when(accountRepository.findByIdForUpdate(anyLong()))
                 .thenAnswer(invocation -> Optional.ofNullable(accounts.get(invocation.<Long>getArgument(0))));
         lenient().when(journalEntryRepository.save(any(JournalEntry.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
     }
 
     @Test
-    void postsBalancedEntry() {
+    void postsBalancedEntryAndUpdatesCachedBalances() {
         JournalEntry entry = ledgerService.post("top-up", List.of(
                 new PostingLine(1L, -10_000),
                 new PostingLine(2L, 10_000)));
 
         assertThat(entry.getLines()).extracting(LedgerLine::getAccountId, LedgerLine::getAmount)
                 .containsExactly(tuple(1L, -10_000L), tuple(2L, 10_000L));
+        assertThat(accounts.get(1L).getBalance()).isEqualTo(-10_000);
+        assertThat(accounts.get(2L).getBalance()).isEqualTo(10_000);
         verify(journalEntryRepository).save(entry);
     }
 
     @Test
-    void postsEntryWithMoreThanTwoLines() {
+    void sumsSeveralLinesForTheSameAccount() {
         ledgerService.post("split", List.of(
                 new PostingLine(1L, -10_000),
                 new PostingLine(2L, 7_000),
                 new PostingLine(2L, 3_000)));
 
-        verify(journalEntryRepository).save(any(JournalEntry.class));
+        assertThat(accounts.get(2L).getBalance()).isEqualTo(10_000);
+    }
+
+    @Test
+    void locksAccountsInAscendingIdOrderRegardlessOfLineOrder() {
+        ledgerService.post("pay", List.of(
+                new PostingLine(4L, -1_000),
+                new PostingLine(2L, 1_000)));
+
+        InOrder order = inOrder(accountRepository);
+        order.verify(accountRepository).findByIdForUpdate(2L);
+        order.verify(accountRepository).findByIdForUpdate(4L);
+    }
+
+    @Test
+    void customerMaySpendExactlyItsBalance() {
+        ledgerService.post("pay", List.of(
+                new PostingLine(4L, -5_000),
+                new PostingLine(2L, 5_000)));
+
+        assertThat(accounts.get(4L).getBalance()).isZero();
+    }
+
+    @Test
+    void rejectsCustomerGoingNegativeAndChangesNothing() {
+        assertRejected(List.of(
+                new PostingLine(4L, -5_001),
+                new PostingLine(2L, 5_001)), InsufficientFundsException.class);
+
+        assertThat(accounts.get(4L).getBalance()).isEqualTo(5_000);
+        assertThat(accounts.get(2L).getBalance()).isZero();
+    }
+
+    @Test
+    void systemAccountMayGoNegative() {
+        ledgerService.post("funding", List.of(
+                new PostingLine(1L, -1_000_000),
+                new PostingLine(2L, 1_000_000)));
+
+        assertThat(accounts.get(1L).getBalance()).isEqualTo(-1_000_000);
     }
 
     @Test
     void rejectsSingleLine() {
-        assertRejected(List.of(new PostingLine(1L, 10_000)), InvalidJournalEntryException.class);
+        assertRejected(List.of(new PostingLine(2L, 10_000)), InvalidJournalEntryException.class);
     }
 
     @Test
@@ -118,11 +154,20 @@ class LedgerServiceTest {
     @Test
     void rejectsSumThatOverflows() {
         // The real sum is 2^64, but with plain `+` a long wraps around to exactly 0 and looks balanced.
-        // Either ArithmeticException (from Math.addExact) or InvalidJournalEntryException is acceptable.
         assertRejected(List.of(
                 new PostingLine(1L, Long.MAX_VALUE),
                 new PostingLine(2L, Long.MAX_VALUE),
-                new PostingLine(2L, 2)), RuntimeException.class);
+                new PostingLine(2L, 2)), InvalidJournalEntryException.class);
+    }
+
+    @Test
+    void rejectsPerAccountSumThatOverflows() {
+        // Running total stays small, but account 2's net change overflows.
+        assertRejected(List.of(
+                new PostingLine(2L, Long.MAX_VALUE),
+                new PostingLine(1L, -Long.MAX_VALUE),
+                new PostingLine(2L, Long.MAX_VALUE),
+                new PostingLine(1L, -Long.MAX_VALUE)), InvalidJournalEntryException.class);
     }
 
     @Test
@@ -140,15 +185,14 @@ class LedgerServiceTest {
     }
 
     private void assertRejected(List<PostingLine> lines, Class<? extends RuntimeException> expected) {
-        assertThatThrownBy(() -> ledgerService.post("test", lines))
-                .isInstanceOf(expected)
-                .isNotInstanceOf(UnsupportedOperationException.class);
+        assertThatThrownBy(() -> ledgerService.post("test", lines)).isInstanceOf(expected);
         verify(journalEntryRepository, never()).save(any());
     }
 
-    private static Account account(long id, String currency) {
-        Account account = new Account("account-" + id, AccountType.CUSTOMER, currency);
+    private static Account account(long id, AccountType type, String currency, long balance) {
+        Account account = new Account("account-" + id, type, currency);
         ReflectionTestUtils.setField(account, "id", id);
+        ReflectionTestUtils.setField(account, "balance", balance);
         return account;
     }
 }
