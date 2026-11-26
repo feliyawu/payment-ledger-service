@@ -29,7 +29,8 @@ No employer code, data, or internal naming may be used in this repository.
 
 ## Code conventions
 
-- Package by feature: `account`, `transfer`, `ledger`, `idempotency`, `common`.
+- Package by layer: `controller`, `service`, `repository`, `model` (JPA entities, enums, domain value objects), `dto` (API request/response records), `exception` (domain exceptions + global handler), `validation`. Tests mirror these packages; `*IT` integration tests live in `integration`. See ADR 0007.
+- Only `LedgerService` may write ledger lines or call `Account.applyLedgerDelta`. Package-by-layer cannot enforce this with visibility, so code review must.
 - Controllers stay thin; business logic lives in services; no business logic in entities' setters.
 - Use constructor injection. No field injection.
 - DTOs are Java records. Validate input with Bean Validation.
