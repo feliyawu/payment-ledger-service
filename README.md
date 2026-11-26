@@ -53,7 +53,7 @@ TODO. Architecture Decision Records will live in [`docs/adr/`](docs/adr/).
 | 2 | Accounts: create/fetch, RFC 7807 errors | Done |
 | 3 | Double-entry ledger: journal entries, append-only ledger lines | Done |
 | 4 | Transfers: pessimistic locking in ascending id order, no negative balances | Done |
-| 5 | Idempotency keys: replay same request, 409 on payload mismatch | Planned |
+| 5 | Idempotency keys: replay same request, 409 on payload mismatch | In progress |
 | 6 | Parallel reconciliation job | Planned |
 | 7 | Transactional outbox + Kafka | Planned |
 | 8 | Redis balance cache | Planned |

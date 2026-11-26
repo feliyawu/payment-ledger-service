@@ -1,7 +1,5 @@
 package io.ledger.controller;
 
-import java.net.URI;
-
 import io.ledger.dto.AccountResponse;
 import io.ledger.dto.CreateAccountRequest;
 import io.ledger.service.AccountService;
@@ -10,6 +8,11 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -25,23 +28,26 @@ import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 public class AccountController {
 
     private final AccountService accountService;
+    private final IdempotentRequests idempotentRequests;
 
-    public AccountController(AccountService accountService) {
+    public AccountController(AccountService accountService, IdempotentRequests idempotentRequests) {
         this.accountService = accountService;
+        this.idempotentRequests = idempotentRequests;
     }
 
-    // The Idempotency-Key is required now so the API contract is stable;
-    // storing and replaying it arrives in Milestone 5.
+    // The body is pre-serialized JSON (so replays are byte-identical); the annotation keeps
+    // the response schema visible in Swagger.
     @PostMapping
-    public ResponseEntity<AccountResponse> create(
+    @ApiResponse(responseCode = "201", content = @Content(schema = @Schema(implementation = AccountResponse.class)))
+    public ResponseEntity<String> create(
             @RequestHeader("Idempotency-Key") @NotBlank @Size(max = 255) String idempotencyKey,
             @Valid @RequestBody CreateAccountRequest request) {
-        AccountResponse created = accountService.create(request);
-        URI location = ServletUriComponentsBuilder.fromCurrentRequest()
-                .path("/{id}")
-                .buildAndExpand(created.id())
-                .toUri();
-        return ResponseEntity.created(location).body(created);
+        return idempotentRequests.handle(idempotencyKey, "POST /accounts", request, HttpStatus.CREATED,
+                () -> accountService.create(request),
+                created -> ServletUriComponentsBuilder.fromCurrentRequest()
+                        .path("/{id}")
+                        .buildAndExpand(created.id())
+                        .toUri());
     }
 
     @GetMapping("/{id}")
