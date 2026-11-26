@@ -3,7 +3,7 @@
 A double-entry payment ledger API built as a personal learning and portfolio project.
 It focuses on correct money movement: double-entry accounting, idempotent writes, and safe concurrency.
 
-> Status: Milestone 1, project skeleton. No domain features yet.
+> Status: Milestones 1–4 done (accounts, double-entry ledger, transfers with safe concurrency). Next: idempotency keys.
 
 ## Tech stack
 
