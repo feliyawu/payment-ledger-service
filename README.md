@@ -3,7 +3,7 @@
 A double-entry payment ledger API built as a personal learning and portfolio project.
 It focuses on correct money movement: double-entry accounting, idempotent writes, and safe concurrency.
 
-> Status: Milestones 1–4 done (accounts, double-entry ledger, transfers with safe concurrency). Next: idempotency keys.
+> Status: Milestones 1–5 done (accounts, double-entry ledger, transfers with safe concurrency, idempotency keys).
 
 ## Tech stack
 
@@ -17,9 +17,17 @@ It focuses on correct money movement: double-entry accounting, idempotent writes
 
 Prerequisites: JDK 21 and Docker.
 
+Everything in Docker (PostgreSQL + the app):
+
 ```bash
 cp .env.example .env          # then set DB_PASSWORD
-docker compose up -d          # starts PostgreSQL
+docker compose up -d --build
+```
+
+Fast edit-run loop (database in Docker, app on your machine):
+
+```bash
+docker compose up -d postgres
 ./mvnw spring-boot:run        # Windows PowerShell: .\mvnw.cmd spring-boot:run
 ```
 
@@ -43,7 +51,9 @@ Integration tests (`*IT`) start a real PostgreSQL in Docker via Testcontainers, 
 
 ## Design decisions
 
-TODO. Architecture Decision Records will live in [`docs/adr/`](docs/adr/).
+Architecture Decision Records live in [`docs/adr/`](docs/adr/). Start with
+[0005 locking](docs/adr/0005-pessimistic-locking-in-id-order.md) and
+[0008 idempotency](docs/adr/0008-idempotency-keys.md).
 
 ## Roadmap
 
@@ -53,7 +63,7 @@ TODO. Architecture Decision Records will live in [`docs/adr/`](docs/adr/).
 | 2 | Accounts: create/fetch, RFC 7807 errors | Done |
 | 3 | Double-entry ledger: journal entries, append-only ledger lines | Done |
 | 4 | Transfers: pessimistic locking in ascending id order, no negative balances | Done |
-| 5 | Idempotency keys: replay same request, 409 on payload mismatch | In progress |
+| 5 | Idempotency keys: replay same request, 409 on payload mismatch | Done |
 | 6 | Parallel reconciliation job | Planned |
 | 7 | Transactional outbox + Kafka | Planned |
 | 8 | Redis balance cache | Planned |
