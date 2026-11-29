@@ -8,6 +8,9 @@ import java.util.concurrent.TimeUnit;
 import io.ledger.model.OutboxEvent;
 import io.ledger.repository.OutboxEventRepository;
 
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
+
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -36,16 +39,21 @@ public class OutboxPublisher {
     private final KafkaTemplate<String, String> kafka;
     private final String topic;
     private final int batchSize;
+    private final Counter publishedCounter;
+    private final Counter failureCounter;
 
     public OutboxPublisher(
             OutboxEventRepository repository,
             KafkaTemplate<String, String> kafka,
+            MeterRegistry meterRegistry,
             @Value("${ledger.outbox.topic:ledger.events}") String topic,
             @Value("${ledger.outbox.batch-size:100}") int batchSize) {
         this.repository = repository;
         this.kafka = kafka;
         this.topic = topic;
         this.batchSize = batchSize;
+        this.publishedCounter = meterRegistry.counter("ledger.outbox.published");
+        this.failureCounter = meterRegistry.counter("ledger.outbox.publish.failures");
     }
 
     /**
@@ -64,6 +72,7 @@ public class OutboxPublisher {
                 send(event);
             } catch (Exception e) {
                 log.warn("Outbox event {} not published, will retry: {}", event.getEventId(), e.toString());
+                failureCounter.increment();
                 if (e instanceof InterruptedException) {
                     Thread.currentThread().interrupt();
                 }
@@ -72,6 +81,7 @@ public class OutboxPublisher {
             event.markPublished(Instant.now());
             published++;
         }
+        publishedCounter.increment(published);
         return published;
     }
 

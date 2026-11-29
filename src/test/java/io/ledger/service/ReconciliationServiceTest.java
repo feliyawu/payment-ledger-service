@@ -18,6 +18,8 @@ import io.ledger.repository.BalanceSnapshotRepository.BalanceSnapshot;
 import io.ledger.repository.BalanceSnapshotRepository.IdRange;
 import io.ledger.repository.ReconciliationRunRepository;
 
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -33,11 +35,13 @@ class ReconciliationServiceTest {
     @Mock
     private ReconciliationRunRepository runs;
 
+    private final SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
+
     private ReconciliationService service;
 
     @BeforeEach
     void setUp() {
-        service = new ReconciliationService(snapshots, runs, 2, 2);   // 2 threads, 2 accounts per chunk
+        service = new ReconciliationService(snapshots, runs, meterRegistry, 2, 2);   // 2 threads, 2 accounts per chunk
     }
 
     @Test
@@ -64,6 +68,8 @@ class ReconciliationServiceTest {
         assertThat(result.mismatches()).containsExactly(
                 new ReconciliationResponse.Mismatch(3, 50, 40),
                 new ReconciliationResponse.Mismatch(5, 0, 10));
+        assertThat(meterRegistry.get("ledger.reconciliation.mismatches").gauge().value()).isEqualTo(2);
+        assertThat(meterRegistry.get("ledger.reconciliation.runs").counter().count()).isEqualTo(1);
     }
 
     @Test

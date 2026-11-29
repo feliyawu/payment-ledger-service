@@ -3,7 +3,7 @@
 A double-entry payment ledger API built as a personal learning and portfolio project.
 It focuses on correct money movement: double-entry accounting, idempotent writes, and safe concurrency.
 
-> Status: Milestones 1–8 done (accounts, double-entry ledger, transfers with safe concurrency, idempotency keys, reconciliation, transactional outbox to Kafka, Redis balance cache).
+> Status: Milestones 1–9 done (accounts, double-entry ledger, transfers with safe concurrency, idempotency keys, reconciliation, transactional outbox to Kafka, Redis balance cache, observability).
 
 ## Tech stack
 
@@ -32,6 +32,9 @@ docker compose up -d postgres kafka redis
 ```
 
 - Health: http://localhost:8080/actuator/health
+- Metrics (Prometheus format): http://localhost:8080/actuator/prometheus
+- Optional Prometheus + Jaeger: `TRACING_SAMPLING_PROBABILITY=1.0 docker compose --profile observability up -d --build`,
+  then http://localhost:9090 (metrics) and http://localhost:16686 (traces). See ADR 0012.
 - Swagger UI: http://localhost:8080/swagger-ui.html
 
 ## Run tests
@@ -67,6 +70,6 @@ Architecture Decision Records live in [`docs/adr/`](docs/adr/). Start with
 | 6 | Parallel reconciliation job | Done |
 | 7 | Transactional outbox + Kafka | Done |
 | 8 | Redis balance cache (read-only, evicted after commit) | Done |
-| 9 | Observability: Prometheus, OpenTelemetry | Stretch |
+| 9 | Observability: Prometheus, OpenTelemetry | Done |
 | 10 | k6 load tests + Cloud Run deploy | Stretch |
 | 11 | Ledger Explorer: small demo UI (React + Vite), served by Spring Boot | Last |

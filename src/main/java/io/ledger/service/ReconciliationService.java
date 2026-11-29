@@ -10,6 +10,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import io.ledger.dto.ReconciliationResponse;
 import io.ledger.exception.NotFoundException;
@@ -19,6 +20,9 @@ import io.ledger.repository.BalanceSnapshotRepository;
 import io.ledger.repository.BalanceSnapshotRepository.BalanceSnapshot;
 import io.ledger.repository.BalanceSnapshotRepository.IdRange;
 import io.ledger.repository.ReconciliationRunRepository;
+
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -39,10 +43,13 @@ public class ReconciliationService {
     private final ReconciliationRunRepository runs;
     private final int parallelism;
     private final int chunkSize;
+    private final Counter runsCounter;
+    private final AtomicInteger lastMismatchCount = new AtomicInteger();
 
     public ReconciliationService(
             BalanceSnapshotRepository snapshots,
             ReconciliationRunRepository runs,
+            MeterRegistry meterRegistry,
             @Value("${ledger.reconciliation.parallelism:4}") int parallelism,
             @Value("${ledger.reconciliation.chunk-size:1000}") int chunkSize) {
         if (parallelism < 1 || chunkSize < 1) {
@@ -52,6 +59,9 @@ public class ReconciliationService {
         this.runs = runs;
         this.parallelism = parallelism;
         this.chunkSize = chunkSize;
+        this.runsCounter = meterRegistry.counter("ledger.reconciliation.runs");
+        // Alert when > 0: some cached balance disagrees with the ledger (ADR 0009).
+        meterRegistry.gauge("ledger.reconciliation.mismatches", lastMismatchCount);
     }
 
     /**
@@ -75,7 +85,10 @@ public class ReconciliationService {
                 .sorted(Comparator.comparingLong(BalanceSnapshot::accountId))
                 .forEach(m -> run.addMismatch(m.accountId(), m.cachedBalance(), m.derivedBalance()));
 
-        return ReconciliationResponse.from(runs.save(run));
+        ReconciliationResponse response = ReconciliationResponse.from(runs.save(run));
+        runsCounter.increment();
+        lastMismatchCount.set(response.mismatchCount());
+        return response;
     }
 
     public ReconciliationResponse get(long id) {
