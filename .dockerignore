@@ -7,3 +7,5 @@ docs/
 .env
 *.env.local
 *.md
+ui/node/
+ui/node_modules/

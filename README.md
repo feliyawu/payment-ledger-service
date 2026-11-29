@@ -3,7 +3,7 @@
 A double-entry payment ledger API built as a personal learning and portfolio project.
 It focuses on correct money movement: double-entry accounting, idempotent writes, and safe concurrency.
 
-> Status: Milestones 1–10 done (accounts, double-entry ledger, transfers with safe concurrency, idempotency keys, reconciliation, transactional outbox to Kafka, Redis balance cache, observability, k6 load tests; Cloud Run deploy prepared).
+> Status: All milestones done (accounts, double-entry ledger, transfers with safe concurrency, idempotency keys, reconciliation, transactional outbox to Kafka, Redis balance cache, observability, k6 load tests, Ledger Explorer demo UI; Cloud Run deploy prepared).
 
 ## Tech stack
 
@@ -15,7 +15,8 @@ It focuses on correct money movement: double-entry accounting, idempotent writes
 
 ## Run locally
 
-Prerequisites: JDK 21 and Docker.
+Prerequisites: JDK 21 and Docker. (The Maven build downloads its own Node for the UI;
+add `-Dskip.installnodenpm -Dskip.npm` to skip the UI. UI hot reload: `cd ui && npm install && npm run dev`.)
 
 Everything in Docker (PostgreSQL, Kafka, Redis and the app):
 
@@ -31,6 +32,7 @@ docker compose up -d postgres kafka redis
 ./mvnw spring-boot:run        # Windows PowerShell: .\mvnw.cmd spring-boot:run
 ```
 
+- Ledger Explorer (demo UI): http://localhost:8080/
 - Health: http://localhost:8080/actuator/health
 - Metrics (Prometheus format): http://localhost:8080/actuator/prometheus
 - Optional Prometheus + Jaeger: `TRACING_SAMPLING_PROBABILITY=1.0 docker compose --profile observability up -d --build`,
@@ -75,4 +77,4 @@ Architecture Decision Records live in [`docs/adr/`](docs/adr/). Start with
 | 8 | Redis balance cache (read-only, evicted after commit) | Done |
 | 9 | Observability: Prometheus, OpenTelemetry | Done |
 | 10 | k6 load tests + Cloud Run deploy (prepared, not deployed) | Done |
-| 11 | Ledger Explorer: small demo UI (React + Vite), served by Spring Boot | Last |
+| 11 | Ledger Explorer: small demo UI (React + Vite), served by Spring Boot | Done |

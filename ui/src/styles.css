@@ -1,0 +1,41 @@
+:root {
+  --bg: #f6f7f9; --panel: #ffffff; --text: #1d2330; --muted: #5d6676; --border: #dde1e7;
+  --accent: #2f5bd3; --ok: #1f7a4d; --error: #b3261e; --code: #f0f2f5;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  color: var(--text);
+  background: var(--bg);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #14171c; --panel: #1c2027; --text: #e6e9ef; --muted: #9aa3b2; --border: #2c323c;
+    --accent: #7ea0ff; --ok: #5cc98f; --error: #ff8a80; --code: #232832;
+  }
+}
+body { margin: 0; background: var(--bg); }
+main { max-width: 1100px; margin: 0 auto; padding: 24px 16px; }
+a { color: var(--accent); }
+header p, .hint { color: var(--muted); font-size: 0.9rem; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 16px; }
+.panel { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 16px; min-width: 0; }
+.panel h2 { margin-top: 0; font-size: 1.05rem; }
+form { display: grid; gap: 10px; }
+label { display: grid; gap: 4px; font-size: 0.9rem; }
+input, select {
+  padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px;
+  background: var(--bg); color: var(--text); font: inherit;
+}
+button { padding: 8px 12px; border: 0; border-radius: 6px; background: var(--accent); color: #fff; cursor: pointer; font: inherit; }
+button.secondary { background: transparent; color: var(--accent); border: 1px solid var(--accent); padding: 2px 8px; }
+.key { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 0.85rem; }
+code, pre { background: var(--code); border-radius: 4px; font-size: 0.8rem; }
+code { padding: 2px 4px; word-break: break-all; }
+pre { padding: 8px; overflow-x: auto; margin: 6px 0 0; }
+.result { margin-top: 12px; border-left: 3px solid var(--ok); padding-left: 8px; }
+.result.error { border-left-color: var(--error); }
+.status { font-weight: 600; font-size: 0.9rem; }
+.badge { margin-left: 8px; padding: 1px 6px; border-radius: 10px; background: var(--accent); color: #fff; font-size: 0.75rem; }
+.log { margin-top: 16px; }
+.log ul { list-style: none; padding: 0; margin: 0; font-family: ui-monospace, monospace; font-size: 0.82rem; }
+.log li { padding: 4px 0; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
+.log li.error { color: var(--error); }
+.time { color: var(--muted); }
