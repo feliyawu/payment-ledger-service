@@ -9,6 +9,7 @@ COPY mvnw pom.xml ./
 COPY .mvn .mvn
 RUN ./mvnw -B -q dependency:go-offline
 
+COPY ui ui
 COPY src src
 RUN ./mvnw -B -q package -DskipTests \
     && cp target/payment-ledger-service-*.jar app.jar

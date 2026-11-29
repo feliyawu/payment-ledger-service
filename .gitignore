@@ -2,6 +2,10 @@
 target/
 !.mvn/wrapper/maven-wrapper.properties
 
+# Ledger Explorer UI (Node downloaded by Maven, npm packages)
+ui/node/
+ui/node_modules/
+
 # Secrets / local env
 .env
 *.env.local
