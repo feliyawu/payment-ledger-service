@@ -17,6 +17,13 @@ spring:
   mvc:
     problemdetails:
       enabled: true
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      # Wait for all in-sync replicas, and let the producer deduplicate its own retries.
+      acks: all
+      properties:
+        enable.idempotence: true
 
 server:
   port: ${SERVER_PORT:8080}
@@ -34,3 +41,7 @@ management:
 springdoc:
   swagger-ui:
     path: /swagger-ui.html
+
+ledger:
+  outbox:
+    topic: ledger.events

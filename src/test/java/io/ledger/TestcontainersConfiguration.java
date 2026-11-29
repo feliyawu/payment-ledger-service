@@ -4,10 +4,11 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.context.annotation.Bean;
 import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.kafka.KafkaContainer;
 import org.testcontainers.utility.DockerImageName;
 
 /**
- * Shared PostgreSQL container for integration tests. Import it with
+ * Shared PostgreSQL and Kafka containers for integration tests. Import it with
  * {@code @Import(TestcontainersConfiguration.class)}; {@code @ServiceConnection}
  * wires the datasource to the container, so no test credentials are needed.
  */
@@ -21,5 +22,12 @@ public class TestcontainersConfiguration {
     @ServiceConnection
     PostgreSQLContainer<?> postgresContainer() {
         return new PostgreSQLContainer<>(POSTGRES_IMAGE);
+    }
+
+    // GraalVM-native Kafka image: starts in about a second. Same version as docker-compose.yml.
+    @Bean
+    @ServiceConnection
+    KafkaContainer kafkaContainer() {
+        return new KafkaContainer(DockerImageName.parse("apache/kafka-native:3.8.0"));
     }
 }

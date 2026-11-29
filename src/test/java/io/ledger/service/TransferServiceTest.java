@@ -12,6 +12,7 @@ import static org.mockito.Mockito.when;
 
 import java.util.List;
 
+import io.ledger.dto.TransferCompletedEvent;
 import io.ledger.dto.TransferRequest;
 import io.ledger.dto.TransferResponse;
 import io.ledger.exception.InvalidTransferException;
@@ -20,6 +21,7 @@ import io.ledger.model.PostingLine;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -29,6 +31,9 @@ class TransferServiceTest {
 
     @Mock
     private LedgerService ledgerService;
+
+    @Mock
+    private OutboxService outboxService;
 
     @InjectMocks
     private TransferService transferService;
@@ -44,6 +49,19 @@ class TransferServiceTest {
                 new PostingLine(2L, 2_500))));
         assertThat(response.amount()).isEqualTo(2_500);
         assertThat(response.description()).isEqualTo("rent");
+    }
+
+    @Test
+    void recordsTransferCompletedEventKeyedBySourceAccount() {
+        when(ledgerService.post(anyString(), anyList())).thenReturn(new JournalEntry("rent"));
+
+        transferService.transfer(new TransferRequest(1L, 2L, 2_500L, "rent"));
+
+        ArgumentCaptor<TransferCompletedEvent> event = ArgumentCaptor.forClass(TransferCompletedEvent.class);
+        verify(outboxService).record(eq(TransferCompletedEvent.TYPE), eq("1"), event.capture());
+        assertThat(event.getValue().fromAccountId()).isEqualTo(1L);
+        assertThat(event.getValue().toAccountId()).isEqualTo(2L);
+        assertThat(event.getValue().amount()).isEqualTo(2_500L);
     }
 
     @Test

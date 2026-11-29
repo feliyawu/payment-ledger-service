@@ -3,7 +3,7 @@
 A double-entry payment ledger API built as a personal learning and portfolio project.
 It focuses on correct money movement: double-entry accounting, idempotent writes, and safe concurrency.
 
-> Status: Milestones 1–6 done (accounts, double-entry ledger, transfers with safe concurrency, idempotency keys, reconciliation).
+> Status: Milestones 1–7 done (accounts, double-entry ledger, transfers with safe concurrency, idempotency keys, reconciliation, transactional outbox to Kafka).
 
 ## Tech stack
 
@@ -17,17 +17,17 @@ It focuses on correct money movement: double-entry accounting, idempotent writes
 
 Prerequisites: JDK 21 and Docker.
 
-Everything in Docker (PostgreSQL + the app):
+Everything in Docker (PostgreSQL, Kafka and the app):
 
 ```bash
 cp .env.example .env          # then set DB_PASSWORD
 docker compose up -d --build
 ```
 
-Fast edit-run loop (database in Docker, app on your machine):
+Fast edit-run loop (infrastructure in Docker, app on your machine):
 
 ```bash
-docker compose up -d postgres
+docker compose up -d postgres kafka
 ./mvnw spring-boot:run        # Windows PowerShell: .\mvnw.cmd spring-boot:run
 ```
 
@@ -65,7 +65,7 @@ Architecture Decision Records live in [`docs/adr/`](docs/adr/). Start with
 | 4 | Transfers: pessimistic locking in ascending id order, no negative balances | Done |
 | 5 | Idempotency keys: replay same request, 409 on payload mismatch | Done |
 | 6 | Parallel reconciliation job | Done |
-| 7 | Transactional outbox + Kafka | Planned |
+| 7 | Transactional outbox + Kafka | Done |
 | 8 | Redis balance cache | Planned |
 | 9 | Observability: Prometheus, OpenTelemetry | Stretch |
 | 10 | k6 load tests + Cloud Run deploy | Stretch |
