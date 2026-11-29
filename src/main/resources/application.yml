@@ -17,6 +17,11 @@ spring:
   mvc:
     problemdetails:
       enabled: true
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      timeout: 500ms        # a slow Redis must not slow balance reads down for long
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
     producer:
@@ -45,3 +50,6 @@ springdoc:
 ledger:
   outbox:
     topic: ledger.events
+  balance-cache:
+    enabled: true
+    ttl: 30s

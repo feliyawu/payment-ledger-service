@@ -1,5 +1,5 @@
-# `docker compose up` starts everything: PostgreSQL, Kafka and the app.
-# For a fast edit-run loop, start only the infrastructure (`docker compose up -d postgres kafka`)
+# `docker compose up` starts everything: PostgreSQL, Kafka, Redis and the app.
+# For a fast edit-run loop, start only the infrastructure (`docker compose up -d postgres kafka redis`)
 # and run the app with `./mvnw spring-boot:run`.
 services:
   postgres:
@@ -44,6 +44,17 @@ services:
       timeout: 10s
       retries: 12
 
+  redis:
+    image: redis:7.4-alpine
+    container_name: ledger-redis
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
   app:
     build: .
     container_name: ledger-app
@@ -51,6 +62,8 @@ services:
       postgres:
         condition: service_healthy
       kafka:
+        condition: service_healthy
+      redis:
         condition: service_healthy
     environment:
       # Inside the Compose network the database is reached by service name, on its internal port.
@@ -60,6 +73,8 @@ services:
       DB_USERNAME: ${DB_USERNAME:-ledger}
       DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env (copy .env.example)}
       KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
     ports:
       - "${SERVER_PORT:-8080}:8080"
     healthcheck:
