@@ -3,7 +3,7 @@
 A double-entry payment ledger API built as a personal learning and portfolio project.
 It focuses on correct money movement: double-entry accounting, idempotent writes, and safe concurrency.
 
-> Status: Milestones 1–9 done (accounts, double-entry ledger, transfers with safe concurrency, idempotency keys, reconciliation, transactional outbox to Kafka, Redis balance cache, observability).
+> Status: Milestones 1–10 done (accounts, double-entry ledger, transfers with safe concurrency, idempotency keys, reconciliation, transactional outbox to Kafka, Redis balance cache, observability, k6 load tests; Cloud Run deploy prepared).
 
 ## Tech stack
 
@@ -43,6 +43,9 @@ docker compose up -d postgres kafka redis
 ./mvnw verify
 ```
 
+Load tests (k6, checks latency *and* that no balance drifted): see [`load/README.md`](load/README.md).
+Deploying to Cloud Run: see [`deploy/cloudrun/README.md`](deploy/cloudrun/README.md).
+
 Integration tests (`*IT`) start a real PostgreSQL in Docker via Testcontainers, so Docker must be running.
 
 ## Troubleshooting
@@ -71,5 +74,5 @@ Architecture Decision Records live in [`docs/adr/`](docs/adr/). Start with
 | 7 | Transactional outbox + Kafka | Done |
 | 8 | Redis balance cache (read-only, evicted after commit) | Done |
 | 9 | Observability: Prometheus, OpenTelemetry | Done |
-| 10 | k6 load tests + Cloud Run deploy | Stretch |
+| 10 | k6 load tests + Cloud Run deploy (prepared, not deployed) | Done |
 | 11 | Ledger Explorer: small demo UI (React + Vite), served by Spring Boot | Last |
