@@ -24,6 +24,7 @@ import io.ledger.model.JournalEntry;
 import io.ledger.model.LedgerLine;
 import io.ledger.model.PostingLine;
 import io.ledger.repository.AccountRepository;
+import io.ledger.repository.BalanceCache;
 import io.ledger.repository.JournalEntryRepository;
 import io.ledger.repository.LedgerLineRepository;
 
@@ -52,6 +53,9 @@ class LedgerServiceTest {
 
     @Mock
     private LedgerLineRepository ledgerLineRepository;
+
+    @Mock
+    private BalanceCache balanceCache;
 
     @InjectMocks
     private LedgerService ledgerService;

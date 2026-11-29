@@ -3,7 +3,7 @@
 A double-entry payment ledger API built as a personal learning and portfolio project.
 It focuses on correct money movement: double-entry accounting, idempotent writes, and safe concurrency.
 
-> Status: Milestones 1–7 done (accounts, double-entry ledger, transfers with safe concurrency, idempotency keys, reconciliation, transactional outbox to Kafka).
+> Status: Milestones 1–8 done (accounts, double-entry ledger, transfers with safe concurrency, idempotency keys, reconciliation, transactional outbox to Kafka, Redis balance cache).
 
 ## Tech stack
 
@@ -17,7 +17,7 @@ It focuses on correct money movement: double-entry accounting, idempotent writes
 
 Prerequisites: JDK 21 and Docker.
 
-Everything in Docker (PostgreSQL, Kafka and the app):
+Everything in Docker (PostgreSQL, Kafka, Redis and the app):
 
 ```bash
 cp .env.example .env          # then set DB_PASSWORD
@@ -27,7 +27,7 @@ docker compose up -d --build
 Fast edit-run loop (infrastructure in Docker, app on your machine):
 
 ```bash
-docker compose up -d postgres kafka
+docker compose up -d postgres kafka redis
 ./mvnw spring-boot:run        # Windows PowerShell: .\mvnw.cmd spring-boot:run
 ```
 
@@ -66,7 +66,7 @@ Architecture Decision Records live in [`docs/adr/`](docs/adr/). Start with
 | 5 | Idempotency keys: replay same request, 409 on payload mismatch | Done |
 | 6 | Parallel reconciliation job | Done |
 | 7 | Transactional outbox + Kafka | Done |
-| 8 | Redis balance cache | Planned |
+| 8 | Redis balance cache (read-only, evicted after commit) | Done |
 | 9 | Observability: Prometheus, OpenTelemetry | Stretch |
 | 10 | k6 load tests + Cloud Run deploy | Stretch |
 | 11 | Ledger Explorer: small demo UI (React + Vite), served by Spring Boot | Last |

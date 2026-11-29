@@ -2,6 +2,7 @@ package io.ledger.service;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.SortedMap;
 import java.util.SortedSet;
@@ -17,6 +18,7 @@ import io.ledger.model.Account;
 import io.ledger.model.JournalEntry;
 import io.ledger.model.PostingLine;
 import io.ledger.repository.AccountRepository;
+import io.ledger.repository.BalanceCache;
 import io.ledger.repository.JournalEntryRepository;
 import io.ledger.repository.LedgerLineRepository;
 
@@ -34,14 +36,17 @@ public class LedgerService {
     private final AccountRepository accountRepository;
     private final JournalEntryRepository journalEntryRepository;
     private final LedgerLineRepository ledgerLineRepository;
+    private final BalanceCache balanceCache;
 
     public LedgerService(
             AccountRepository accountRepository,
             JournalEntryRepository journalEntryRepository,
-            LedgerLineRepository ledgerLineRepository) {
+            LedgerLineRepository ledgerLineRepository,
+            BalanceCache balanceCache) {
         this.accountRepository = accountRepository;
         this.journalEntryRepository = journalEntryRepository;
         this.ledgerLineRepository = ledgerLineRepository;
+        this.balanceCache = balanceCache;
     }
 
     /**
@@ -78,13 +83,24 @@ public class LedgerService {
 
         JournalEntry entry = new JournalEntry(description);
         lines.forEach(line -> entry.addLine(line.accountId(), line.amount()));
-        return journalEntryRepository.save(entry);
+        JournalEntry saved = journalEntryRepository.save(entry);
+
+        // Read cache only (ADR 0011). Evicted after COMMIT; the checks above never use the cache.
+        balanceCache.evictAfterCommit(deltas.keySet());
+        return saved;
     }
 
+    /** For display. May lag a just-committed transfer by at most the cache TTL (ADR 0011). */
     public BalanceResponse balanceOf(long accountId) {
+        Optional<BalanceResponse> cached = balanceCache.get(accountId);
+        if (cached.isPresent()) {
+            return cached.get();
+        }
         Account account = accountRepository.findById(accountId)
                 .orElseThrow(() -> new NotFoundException("Account", accountId));
-        return new BalanceResponse(account.getId(), account.getCurrency(), account.getBalance());
+        BalanceResponse balance = new BalanceResponse(account.getId(), account.getCurrency(), account.getBalance());
+        balanceCache.put(balance);
+        return balance;
     }
 
     /** Balance recomputed from the source of truth. Used by tests and reconciliation. */
