@@ -3,7 +3,7 @@
 A double-entry payment ledger API built as a personal learning and portfolio project.
 It focuses on correct money movement: double-entry accounting, idempotent writes, and safe concurrency.
 
-> Status: Milestones 1–5 done (accounts, double-entry ledger, transfers with safe concurrency, idempotency keys).
+> Status: Milestones 1–6 done (accounts, double-entry ledger, transfers with safe concurrency, idempotency keys, reconciliation).
 
 ## Tech stack
 
@@ -64,7 +64,7 @@ Architecture Decision Records live in [`docs/adr/`](docs/adr/). Start with
 | 3 | Double-entry ledger: journal entries, append-only ledger lines | Done |
 | 4 | Transfers: pessimistic locking in ascending id order, no negative balances | Done |
 | 5 | Idempotency keys: replay same request, 409 on payload mismatch | Done |
-| 6 | Parallel reconciliation job | Planned |
+| 6 | Parallel reconciliation job | Done |
 | 7 | Transactional outbox + Kafka | Planned |
 | 8 | Redis balance cache | Planned |
 | 9 | Observability: Prometheus, OpenTelemetry | Stretch |
