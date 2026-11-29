@@ -14,6 +14,8 @@ import io.ledger.service.IdempotencyService;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
+import io.micrometer.core.instrument.MeterRegistry;
+
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -31,10 +33,12 @@ public class IdempotentRequests {
 
     private final IdempotencyService idempotencyService;
     private final ObjectMapper objectMapper;
+    private final MeterRegistry meterRegistry;
 
-    public IdempotentRequests(IdempotencyService idempotencyService, ObjectMapper objectMapper) {
+    public IdempotentRequests(IdempotencyService idempotencyService, ObjectMapper objectMapper, MeterRegistry meterRegistry) {
         this.idempotencyService = idempotencyService;
         this.objectMapper = objectMapper;
+        this.meterRegistry = meterRegistry;
     }
 
     /**
@@ -65,6 +69,8 @@ public class IdempotentRequests {
         }
         if (response.replayed()) {
             builder.header(REPLAYED_HEADER, "true");
+            // Many replays = clients retrying a lot (timeouts?). Worth watching per endpoint.
+            meterRegistry.counter("ledger.idempotency.replays", "endpoint", endpoint).increment();
         }
         return builder.body(response.body());
     }

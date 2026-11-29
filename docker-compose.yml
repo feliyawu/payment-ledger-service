@@ -75,6 +75,9 @@ services:
       KAFKA_BOOTSTRAP_SERVERS: kafka:29092
       REDIS_HOST: redis
       REDIS_PORT: 6379
+      # Traces go to Jaeger when the observability profile runs; 0.0 exports nothing.
+      TRACING_SAMPLING_PROBABILITY: ${TRACING_SAMPLING_PROBABILITY:-0.0}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318/v1/traces
     ports:
       - "${SERVER_PORT:-8080}:8080"
     healthcheck:
@@ -82,6 +85,26 @@ services:
       interval: 10s
       timeout: 3s
       retries: 12
+
+  # Optional: `TRACING_SAMPLING_PROBABILITY=1.0 docker compose --profile observability up -d --build`
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    container_name: ledger-prometheus
+    profiles: ["observability"]
+    volumes:
+      - ./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports:
+      - "9090:9090"
+
+  jaeger:
+    image: jaegertracing/all-in-one:1.62.0
+    container_name: ledger-jaeger
+    profiles: ["observability"]
+    environment:
+      COLLECTOR_OTLP_ENABLED: "true"
+    ports:
+      - "16686:16686"   # UI
+      - "4318:4318"     # OTLP over HTTP
 
 volumes:
   ledger-pgdata:

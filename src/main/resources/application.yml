@@ -37,11 +37,25 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info
+        include: health,info,prometheus
   endpoint:
     health:
       probes:
         enabled: true
+  metrics:
+    tags:
+      application: payment-ledger-service
+    distribution:
+      # Histogram buckets so Prometheus can compute p95/p99 latency per endpoint.
+      percentiles-histogram:
+        http.server.requests: true
+  tracing:
+    sampling:
+      # 0 = no spans exported (trace ids still appear in logs). Set to 1.0 with a collector running.
+      probability: ${TRACING_SAMPLING_PROBABILITY:0.0}
+  otlp:
+    tracing:
+      endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4318/v1/traces}
 
 springdoc:
   swagger-ui:

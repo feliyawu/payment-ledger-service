@@ -14,6 +14,8 @@ import java.util.concurrent.CompletableFuture;
 import io.ledger.model.OutboxEvent;
 import io.ledger.repository.OutboxEventRepository;
 
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -33,11 +35,13 @@ class OutboxPublisherTest {
     @Mock
     private KafkaTemplate<String, String> kafka;
 
+    private final SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
+
     private OutboxPublisher publisher;
 
     @BeforeEach
     void setUp() {
-        publisher = new OutboxPublisher(repository, kafka, "ledger.events", 10);
+        publisher = new OutboxPublisher(repository, kafka, meterRegistry, "ledger.events", 10);
     }
 
     @Test
@@ -82,6 +86,8 @@ class OutboxPublisherTest {
         assertThat(failing.getPublishedAt()).isNull();
         assertThat(later.getPublishedAt()).isNull();
         verify(kafka, times(2)).send(any(ProducerRecord.class));
+        assertThat(meterRegistry.get("ledger.outbox.publish.failures").counter().count()).isEqualTo(1);
+        assertThat(meterRegistry.get("ledger.outbox.published").counter().count()).isEqualTo(1);
     }
 
     private static OutboxEvent event(String aggregateId) {
