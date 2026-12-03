@@ -32,15 +32,15 @@ Semua milestone selesai. Kolom **Sudah dipelajari** adalah progres belajarmu: M1
 | M1 | Kerangka proyek | Maven, Docker Compose, Flyway, CI, Testcontainers | – | – | Ya |
 | M2 | Akun | Buat dan ambil akun, error RFC 7807 | – | 0001, 0002 | Ya |
 | M3 | Ledger double-entry | Journal entry, ledger line hanya-tambah, trigger total 0 | – | 0003, 0004 | Ya |
-| M4 | Transfer | Lock pesimis urut ID naik, saldo tidak boleh minus | #1 (refactor) | 0005, 0006, 0007 | Sebagian (Q2, Q3 belum) |
-| M5 | Idempotency key | Replay request sama, 409 kalau isi beda | [#2](https://github.com/feliyawu/payment-ledger-service/pull/2) | 0008 | Sebagian (Q2 belum) |
-| – | App di Docker | Dockerfile multi-stage, service `app` di Compose | [#3](https://github.com/feliyawu/payment-ledger-service/pull/3) | – | Belum |
-| M6 | Rekonsiliasi paralel | Cek saldo cache vs ledger, advisory lock, thread pool | [#4](https://github.com/feliyawu/payment-ledger-service/pull/4) | 0009 | Belum |
-| M7 | Outbox + Kafka | Event di tabel outbox, poller `SKIP LOCKED`, at-least-once | [#5](https://github.com/feliyawu/payment-ledger-service/pull/5) | 0010 | Belum |
-| M8 | Redis cache | Cache-aside, hapus setelah commit, fail open | [#6](https://github.com/feliyawu/payment-ledger-service/pull/6) | 0011 | Belum |
-| M9 | Observability | Metrik Prometheus, tracing OpenTelemetry | [#7](https://github.com/feliyawu/payment-ledger-service/pull/7) | 0012 | Belum |
-| M10 | Load test + Cloud Run | Skenario k6, konfigurasi Cloud Run (belum di-deploy) | [#8](https://github.com/feliyawu/payment-ledger-service/pull/8) | 0013 | Belum |
-| M11 | Ledger Explorer | UI demo React di `http://localhost:8080/` | [#9](https://github.com/feliyawu/payment-ledger-service/pull/9) | 0014 | Belum |
+| M4 | Transfer | Lock pesimis urut ID naik, saldo tidak boleh minus | #1 (refactor) | 0005, 0006, 0007 | Ya |
+| M5 | Idempotency key | Replay request sama, 409 kalau isi beda | [#2](https://github.com/feliyawu/payment-ledger-service/pull/2) | 0008 | Ya |
+| – | App di Docker | Dockerfile multi-stage, service `app` di Compose | [#3](https://github.com/feliyawu/payment-ledger-service/pull/3) | – | Ya |
+| M6 | Rekonsiliasi paralel | Cek saldo cache vs ledger, advisory lock, thread pool | [#4](https://github.com/feliyawu/payment-ledger-service/pull/4) | 0009 | Ya |
+| M7 | Outbox + Kafka | Event di tabel outbox, poller `SKIP LOCKED`, at-least-once | [#5](https://github.com/feliyawu/payment-ledger-service/pull/5) | 0010 | Ya |
+| M8 | Redis cache | Cache-aside, hapus setelah commit, fail open | [#6](https://github.com/feliyawu/payment-ledger-service/pull/6) | 0011 | Ya |
+| M9 | Observability | Metrik Prometheus, tracing OpenTelemetry | [#7](https://github.com/feliyawu/payment-ledger-service/pull/7) | 0012 | Ya |
+| M10 | Load test + Cloud Run | Skenario k6, konfigurasi Cloud Run (belum di-deploy) | [#8](https://github.com/feliyawu/payment-ledger-service/pull/8) | 0013 | Ya (Cloud Run dipelajari 3 Des, tidak di-deploy) |
+| M11 | Ledger Explorer | UI demo React di `http://localhost:8080/` | [#9](https://github.com/feliyawu/payment-ledger-service/pull/9) | 0014 | Ya |
 
 Setiap PR #3–#9 punya panduan belajar dan pertanyaan latihan di deskripsinya.
 

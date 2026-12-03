@@ -49,6 +49,22 @@ Giolie: saldo depan 50,  jumlah mutasi (20)       = 20   TIDAK COCOK → dicatat
 
 Versi interview: *"Selisih saldo menandakan ada bug atau perubahan data manual. Sistem hanya melaporkan dan memberi alert, karena perbaikan otomatis akan menyembunyikan penyebabnya."*
 
+### Tambahan 2 Des: advisory xact lock dan query pembanding
+
+**Advisory lock** = kunci yang menempel ke sebuah angka (`4_242_001`), bukan ke baris tabel, karena yang dikunci adalah pekerjaan rekonsiliasinya. Disimpan di PostgreSQL, jadi berlaku untuk semua instance; `synchronized` di Java hanya berlaku di satu JVM.
+
+| Bagian nama | Arti | Kenapa |
+| --- | --- | --- |
+| `try` | Coba sekali, tidak menunggu | Run kedua langsung ditolak 409, tidak mengantre |
+| `advisory` | Kunci kesepakatan berupa angka | Tidak ada baris yang pas untuk dikunci |
+| `xact` | Lepas otomatis saat commit atau rollback | Run yang gagal tidak meninggalkan kunci tersangkut |
+
+Tanpa `xact` (session lock), kunci bertahan sampai koneksi ditutup atau `pg_advisory_unlock`. Kalau run gagal karena exception dan unlock terlewat, koneksi kembali ke pool HikariCP dalam keadaan hidup, jadi kuncinya tersangkut dan rekonsiliasi tidak bisa jalan lagi. `@Transactional` di `reconcile()` menentukan berapa lama kunci hidup.
+
+**Query pembanding**: `a.balance` vs `coalesce(sum(l.amount), 0)` dengan `left join`, per chunk ID. `left join` + `coalesce` supaya akun tanpa mutasi tetap dicek (derived = 0). Satu statement = satu potret konsisten; dua query terpisah bisa membaca saldo sebelum transfer dan mutasi sesudahnya, lalu melaporkan selisih palsu.
+
+Versi interview: *"Saya memakai pg\_try\_advisory\_xact\_lock supaya hanya satu rekonsiliasi berjalan di semua instance. Kuncinya di PostgreSQL, bukan di JVM; try langsung menolak dengan 409, dan xact lepas otomatis saat commit atau rollback, jadi kegagalan tidak meninggalkan kunci tersangkut."*
+
 ## PR #5: Transactional outbox
 
 **Masalah (dual write):** menyimpan ke Postgres dan mengirim ke Kafka adalah 2 sistem berbeda, jadi tidak bisa dijamin sukses atau gagal bersamaan.
@@ -71,6 +87,24 @@ Versi interview: *"Selisih saldo menandakan ada bug atau perubahan data manual. 
 
 Versi interview: *"Kalau Kafka mati, transfer tetap berjalan karena event hanya ditulis ke tabel outbox. Publisher terus mencoba ulang dan mengirim semua event sesuai urutan setelah Kafka hidup lagi. Terlambat, tapi tidak hilang."*
 
+### Tambahan 2 Des: SKIP LOCKED dan @Transactional
+
+Analogi **kurir dan label nama**: `FOR UPDATE` = menempel label nama di paket yang diambil; transaksi = satu shift kerja, label dicabut saat shift selesai (commit). `SKIP LOCKED` = kurir lain tidak menunggu, langsung ambil paket yang belum berlabel. Jadi 2 instance bisa poll satu tabel: A ambil event 1–100, B ambil 101–200, tanpa duplikat dan tanpa menunggu.
+
+|  | Dengan `@Transactional` | Tanpa `@Transactional` |
+| --- | --- | --- |
+| Kunci dilepas | Setelah semua event dikirim dan dicentang | Langsung setelah SELECT selesai |
+| 2 instance | Ambil baris berbeda | Bisa ambil baris yang sama → duplikat |
+| `published_at` tersimpan | Ya, saat commit | Tidak pernah → terkirim berulang tanpa henti |
+
+**Event gagal tidak ditandai.** `markPublished` ada setelah `try/catch`; saat `send` error, `break` keluar dari loop sebelum baris itu. Event sebelumnya tetap di-commit, event yang gagal tetap NULL dan dicoba lagi 0,5 detik kemudian. `markPublished` hanya mengubah objek di memori; `UPDATE` ke database terjadi saat commit (dirty checking).
+
+**Partial index** `WHERE published_at IS NULL`: hanya berisi event yang belum terkirim, jadi tetap kecil walau tabel berisi jutaan event lama. Query poller dan metrik `ledger_outbox_pending` tetap cepat.
+
+**Trade-off urutan:** dengan 2 instance, urutan global tidak dijamin. Key Kafka = ID akun, jadi urutan terjaga per akun, dan itu yang dibutuhkan consumer.
+
+Versi interview: *"Saya memakai SELECT … FOR UPDATE SKIP LOCKED supaya beberapa instance bisa mem-poll satu tabel outbox tanpa duplikat dan tanpa saling menunggu. Kuncinya bertahan sampai commit, jadi kalau server mati, barisnya terlepas dan dicoba lagi."*
+
 ## PR #6: Redis balance cache
 
 Analogi: Postgres = buku tabungan resmi di bank, Redis = catatan tempel di kulkas. Cepat dibaca, tapi bisa basi. Polanya **cache-aside**: baca Redis; kalau kosong, baca Postgres lalu simpan ke Redis selama 30 detik.
@@ -85,3 +119,14 @@ Analogi: Postgres = buku tabungan resmi di bank, Redis = catatan tempel di kulka
 Contoh: Feli cek saldo, 5 detik kemudian transfer 20, lalu cek lagi. Cek kedua membaca Postgres, karena cache dihapus saat transfer commit, lalu angka barunya disimpan lagi ke Redis.
 
 Versi interview: *"Untuk ditampilkan, boleh sedikit basi. Untuk memindahkan uang, wajib angka asli dari database."*
+
+### Tambahan 2 Des: afterCommit
+
+Analogi **titip pesan ke resepsionis**: "buang catatan di kulkas, tapi hanya setelah buku tabungan resmi selesai diperbarui." `evictAfterCommit` tidak menghapus apa pun saat dipanggil; ia mendaftarkan callback lewat `TransactionSynchronizationManager.registerSynchronization`, dan Spring menjalankan `afterCommit()` tepat setelah COMMIT berhasil.
+
+- **Kenapa tidak cukup hapus di baris terakhir `post()`:** commit terjadi setelah method selesai (setelah `return`), jadi baris terakhir pun masih sebelum commit. Pembaca lain bisa membaca angka lama dari Postgres dan menyimpannya lagi ke Redis.
+- **Transfer gagal (rollback):** `afterCommit()` tidak dipanggil. Benar, karena saldo tidak berubah dan cache masih sesuai.
+- **Tanpa transaksi** (unit test): langsung dihapus, karena tidak ada commit yang ditunggu.
+- `List.copyOf(accountIds)`: simpan salinan, karena callback baru jalan nanti.
+
+Versi interview: *"Saya menghapus cache lewat TransactionSynchronization.afterCommit. Commit terjadi setelah method selesai, jadi hapus di baris terakhir pun masih terlalu cepat. Kalau rollback, callback tidak dipanggil, dan itu benar karena data tidak berubah."*
