@@ -41,6 +41,13 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return problem;
     }
 
+    @ExceptionHandler(TransferAlreadyReversedException.class)
+    ProblemDetail handleAlreadyReversed(TransferAlreadyReversedException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
+        problem.setTitle("Transfer already reversed");
+        return problem;
+    }
+
     @ExceptionHandler(ReconciliationInProgressException.class)
     ProblemDetail handleReconciliationInProgress(ReconciliationInProgressException ex) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());

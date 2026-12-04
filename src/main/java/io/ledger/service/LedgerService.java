@@ -55,6 +55,15 @@ public class LedgerService {
      */
     @Transactional
     public JournalEntry post(String description, List<PostingLine> lines) {
+        return post(description, lines, null);
+    }
+
+    /**
+     * Same as {@link #post(String, List)}, optionally marking the entry as the reversal of
+     * {@code reversesEntryId}. A reversal goes through exactly the same locking and balance rules.
+     */
+    @Transactional
+    public JournalEntry post(String description, List<PostingLine> lines, Long reversesEntryId) {
         validateLines(lines);
 
         // Net change per account, sorted by account id (TreeMap). One account may appear in several lines.
@@ -81,7 +90,7 @@ public class LedgerService {
         // All checks passed: apply. Hibernate flushes the balance UPDATEs at commit (dirty checking).
         accounts.forEach(account -> account.applyLedgerDelta(deltas.get(account.getId())));
 
-        JournalEntry entry = new JournalEntry(description);
+        JournalEntry entry = new JournalEntry(description, reversesEntryId);
         lines.forEach(line -> entry.addLine(line.accountId(), line.amount()));
         JournalEntry saved = journalEntryRepository.save(entry);
 
