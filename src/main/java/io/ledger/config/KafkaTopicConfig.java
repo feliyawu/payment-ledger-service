@@ -16,4 +16,11 @@ public class KafkaTopicConfig {
         // so they stay ordered; different accounts can be consumed in parallel.
         return TopicBuilder.name(topic).partitions(3).replicas(1).build();
     }
+
+    @Bean
+    NewTopic ledgerEventsDeadLetterTopic(@Value("${ledger.outbox.topic:ledger.events}") String topic) {
+        // Records the consumer gave up on (ADR 0017). Same partition count as the source topic,
+        // because the dead letter recoverer keeps each record's partition number.
+        return TopicBuilder.name(topic + KafkaConsumerConfig.DLT_SUFFIX).partitions(3).replicas(1).build();
+    }
 }

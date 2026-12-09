@@ -29,6 +29,12 @@ spring:
       acks: all
       properties:
         enable.idempotence: true
+    consumer:
+      # A brand-new consumer group starts from the oldest retained event, not from "now".
+      auto-offset-reset: earliest
+    listener:
+      # Commit the offset after each record, i.e. right after its DB transaction (ADR 0017).
+      ack-mode: record
 
 server:
   port: ${SERVER_PORT:8080}
@@ -72,3 +78,10 @@ ledger:
     retention: 24h
     cleanup-cron: "0 30 * * * *"   # hourly at :30; "-" disables
     cleanup-batch-size: 1000
+  notifications:
+    consumer:
+      enabled: true
+    consumer-group: ledger-notifications
+    retry:
+      attempts: 3          # total tries before a record goes to ledger.events.DLT
+      interval-ms: 1000
