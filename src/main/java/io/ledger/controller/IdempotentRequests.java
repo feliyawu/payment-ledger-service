@@ -8,6 +8,7 @@ import java.util.HexFormat;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
+import io.ledger.model.Caller;
 import io.ledger.model.IdempotentResponse;
 import io.ledger.service.IdempotencyService;
 
@@ -42,6 +43,7 @@ public class IdempotentRequests {
     }
 
     /**
+     * @param caller    the authenticated client; keys are scoped per client (ADR 0020)
      * @param endpoint  e.g. {@code "POST /transfers"}; part of the fingerprint, so one key cannot
      *                  be reused across endpoints
      * @param request   the validated request body
@@ -50,16 +52,28 @@ public class IdempotentRequests {
      * @param location  builds the Location header from the result, or {@code null} for none
      */
     public <T> ResponseEntity<String> handle(
-            String key, String endpoint, Object request, HttpStatus status,
+            Caller caller, String key, String endpoint, Object request, HttpStatus status,
             Supplier<T> action, Function<T, URI> location) {
+        return handle(caller, key, endpoint, request, status, action, location, null);
+    }
+
+    /**
+     * Same as above, for a result that carries a secret (a new API key): the client receives the
+     * full result once, but only {@code storedView(result)} is persisted for replays (ADR 0020).
+     */
+    public <T> ResponseEntity<String> handle(
+            Caller caller, String key, String endpoint, Object request, HttpStatus status,
+            Supplier<T> action, Function<T, URI> location, Function<T, ?> storedView) {
         // Hash the re-serialized record, not the raw bytes: whitespace or field order in the
         // client's JSON must not turn a genuine retry into a 409.
         String requestHash = sha256(endpoint + "\n" + toJson(request));
 
-        IdempotentResponse response = idempotencyService.execute(key, requestHash, () -> {
+        IdempotentResponse response = idempotencyService.execute(caller.clientId(), key, requestHash, () -> {
             T result = action.get();
             URI uri = location == null ? null : location.apply(result);
-            return IdempotentResponse.fresh(status.value(), toJson(result), uri == null ? null : uri.toString());
+            IdempotentResponse fresh =
+                    IdempotentResponse.fresh(status.value(), toJson(result), uri == null ? null : uri.toString());
+            return storedView == null ? fresh : fresh.withStoredBody(toJson(storedView.apply(result)));
         });
 
         ResponseEntity.BodyBuilder builder = ResponseEntity.status(response.status())

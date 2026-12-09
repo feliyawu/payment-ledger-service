@@ -1,5 +1,6 @@
 package io.ledger.controller;
 
+import io.ledger.model.Caller;
 import io.ledger.dto.ReversalRequest;
 import io.ledger.dto.ReversalResponse;
 import io.ledger.dto.TransferRequest;
@@ -16,6 +17,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -38,10 +40,11 @@ public class TransferController {
     @PostMapping("/transfers")
     @ApiResponse(responseCode = "201", content = @Content(schema = @Schema(implementation = TransferResponse.class)))
     public ResponseEntity<String> transfer(
+            @AuthenticationPrincipal Caller caller,
             @RequestHeader("Idempotency-Key") @NotBlank @Size(max = 255) String idempotencyKey,
             @Valid @RequestBody TransferRequest request) {
-        return idempotentRequests.handle(idempotencyKey, "POST /transfers", request, HttpStatus.CREATED,
-                () -> transferService.transfer(request), null);
+        return idempotentRequests.handle(caller, idempotencyKey, "POST /transfers", request, HttpStatus.CREATED,
+                () -> transferService.transfer(caller, request), null);
     }
 
     /**
@@ -51,12 +54,13 @@ public class TransferController {
     @PostMapping("/transfers/{entryId}/reversal")
     @ApiResponse(responseCode = "201", content = @Content(schema = @Schema(implementation = ReversalResponse.class)))
     public ResponseEntity<String> reverse(
+            @AuthenticationPrincipal Caller caller,
             @PathVariable long entryId,
             @RequestHeader("Idempotency-Key") @NotBlank @Size(max = 255) String idempotencyKey,
             @Valid @RequestBody(required = false) ReversalRequest request) {
         // "no body" and "{}" are the same request, so they must produce the same fingerprint.
         ReversalRequest body = request == null ? ReversalRequest.EMPTY : request;
-        return idempotentRequests.handle(idempotencyKey, "POST /transfers/" + entryId + "/reversal", body,
-                HttpStatus.CREATED, () -> transferService.reverse(entryId, body), null);
+        return idempotentRequests.handle(caller, idempotencyKey, "POST /transfers/" + entryId + "/reversal", body,
+                HttpStatus.CREATED, () -> transferService.reverse(caller, entryId, body), null);
     }
 }

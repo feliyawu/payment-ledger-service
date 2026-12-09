@@ -1,5 +1,6 @@
 package io.ledger.controller;
 
+import io.ledger.model.Caller;
 import io.ledger.dto.CaptureRequest;
 import io.ledger.dto.HoldRequest;
 import io.ledger.dto.HoldResponse;
@@ -15,6 +16,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -40,10 +42,11 @@ public class HoldController {
     @PostMapping
     @ApiResponse(responseCode = "201", content = @Content(schema = @Schema(implementation = HoldResponse.class)))
     public ResponseEntity<String> authorize(
+            @AuthenticationPrincipal Caller caller,
             @RequestHeader("Idempotency-Key") @NotBlank @Size(max = 255) String idempotencyKey,
             @Valid @RequestBody HoldRequest request) {
-        return idempotentRequests.handle(idempotencyKey, "POST /holds", request, HttpStatus.CREATED,
-                () -> holdService.authorize(request),
+        return idempotentRequests.handle(caller, idempotencyKey, "POST /holds", request, HttpStatus.CREATED,
+                () -> holdService.authorize(caller, request),
                 hold -> ServletUriComponentsBuilder.fromCurrentRequest()
                         .path("/{id}").buildAndExpand(hold.id()).toUri());
     }
@@ -52,25 +55,27 @@ public class HoldController {
     @PostMapping("/{id}/capture")
     @ApiResponse(responseCode = "200", content = @Content(schema = @Schema(implementation = HoldResponse.class)))
     public ResponseEntity<String> capture(
+            @AuthenticationPrincipal Caller caller,
             @PathVariable long id,
             @RequestHeader("Idempotency-Key") @NotBlank @Size(max = 255) String idempotencyKey,
             @Valid @RequestBody(required = false) CaptureRequest request) {
         CaptureRequest body = request == null ? CaptureRequest.FULL : request;
-        return idempotentRequests.handle(idempotencyKey, "POST /holds/" + id + "/capture", body, HttpStatus.OK,
-                () -> holdService.capture(id, body), null);
+        return idempotentRequests.handle(caller, idempotencyKey, "POST /holds/" + id + "/capture", body, HttpStatus.OK,
+                () -> holdService.capture(caller, id, body), null);
     }
 
     @PostMapping("/{id}/void")
     @ApiResponse(responseCode = "200", content = @Content(schema = @Schema(implementation = HoldResponse.class)))
     public ResponseEntity<String> voidHold(
+            @AuthenticationPrincipal Caller caller,
             @PathVariable long id,
             @RequestHeader("Idempotency-Key") @NotBlank @Size(max = 255) String idempotencyKey) {
-        return idempotentRequests.handle(idempotencyKey, "POST /holds/" + id + "/void", "", HttpStatus.OK,
-                () -> holdService.voidHold(id), null);
+        return idempotentRequests.handle(caller, idempotencyKey, "POST /holds/" + id + "/void", "", HttpStatus.OK,
+                () -> holdService.voidHold(caller, id), null);
     }
 
     @GetMapping("/{id}")
-    public HoldResponse get(@PathVariable long id) {
-        return holdService.get(id);
+    public HoldResponse get(@AuthenticationPrincipal Caller caller, @PathVariable long id) {
+        return holdService.get(caller, id);
     }
 }

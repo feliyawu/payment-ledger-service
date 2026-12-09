@@ -1,5 +1,6 @@
 package io.ledger.service;
 
+import static io.ledger.TestCallers.ADMIN;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -49,13 +50,16 @@ class NotificationServiceTest {
     @Mock
     private AccountRepository accounts;
 
+    @Mock
+    private AccessPolicy accessPolicy;
+
     private final ObjectMapper json = JsonMapper.builder().findAndAddModules().build();
     private final SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
     private NotificationService service;
 
     @BeforeEach
     void setUp() {
-        service = new NotificationService(processedEvents, notifications, accounts, json, meterRegistry);
+        service = new NotificationService(processedEvents, notifications, accounts, json, accessPolicy, meterRegistry);
     }
 
     @Test
@@ -135,7 +139,7 @@ class NotificationServiceTest {
     void listingNotificationsOfUnknownAccountIs404() {
         when(accounts.existsById(99L)).thenReturn(false);
 
-        assertThatThrownBy(() -> service.forAccount(99L, 50)).isInstanceOf(NotFoundException.class);
+        assertThatThrownBy(() -> service.forAccount(ADMIN, 99L, 50)).isInstanceOf(NotFoundException.class);
     }
 
     @SuppressWarnings("unchecked")

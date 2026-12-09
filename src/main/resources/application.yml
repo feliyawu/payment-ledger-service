@@ -1,6 +1,9 @@
 spring:
   application:
     name: payment-ledger-service
+  autoconfigure:
+    # Authentication is by API key (ADR 0020); no username/password users, no generated password.
+    exclude: org.springframework.boot.autoconfigure.security.servlet.UserDetailsServiceAutoConfiguration
   config:
     # Lets `./mvnw spring-boot:run` pick up the same .env that docker compose uses.
     import: optional:file:.env[.properties]
@@ -78,6 +81,9 @@ ledger:
     retention: 24h
     cleanup-cron: "0 30 * * * *"   # hourly at :30; "-" disables
     cleanup-batch-size: 1000
+  security:
+    # First ADMIN client, created at startup if missing (ADR 0020). At least 32 characters.
+    bootstrap-admin-key: ${LEDGER_ADMIN_API_KEY:}
   holds:
     default-expiry: 7d                # an uncaptured hold is released after this (ADR 0019)
     expiry-cron: "0 * * * * *"        # every minute; "-" disables

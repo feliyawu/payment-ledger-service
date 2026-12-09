@@ -10,7 +10,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.transaction.annotation.Transactional;
 
-public interface IdempotencyRecordRepository extends JpaRepository<IdempotencyRecord, String> {
+public interface IdempotencyRecordRepository extends JpaRepository<IdempotencyRecord, IdempotencyRecord.Key> {
 
     /**
      * Claims a key. Returns 1 if this transaction inserted the row (first request), 0 if the key
@@ -22,11 +22,12 @@ public interface IdempotencyRecordRepository extends JpaRepository<IdempotencyRe
      */
     @Modifying
     @Query(value = """
-            INSERT INTO idempotency_keys (idempotency_key, request_hash)
-            VALUES (:key, :requestHash)
-            ON CONFLICT (idempotency_key) DO NOTHING
+            INSERT INTO idempotency_keys (client_id, idempotency_key, request_hash)
+            VALUES (:clientId, :key, :requestHash)
+            ON CONFLICT (client_id, idempotency_key) DO NOTHING
             """, nativeQuery = true)
-    int insertIfAbsent(@Param("key") String key, @Param("requestHash") String requestHash);
+    int insertIfAbsent(@Param("clientId") long clientId, @Param("key") String key,
+                       @Param("requestHash") String requestHash);
 
     /**
      * Deletes up to {@code batchSize} keys created before {@code cutoff}, oldest first, in its own
@@ -39,8 +40,8 @@ public interface IdempotencyRecordRepository extends JpaRepository<IdempotencyRe
     @Modifying
     @Query(value = """
             DELETE FROM idempotency_keys
-            WHERE idempotency_key IN (
-                SELECT idempotency_key FROM idempotency_keys
+            WHERE (client_id, idempotency_key) IN (
+                SELECT client_id, idempotency_key FROM idempotency_keys
                 WHERE created_at < :cutoff
                 ORDER BY created_at
                 LIMIT :batchSize

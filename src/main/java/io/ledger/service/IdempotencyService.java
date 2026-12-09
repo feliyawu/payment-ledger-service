@@ -41,27 +41,28 @@ public class IdempotencyService {
      * </ul>
      *
      * <p>Tools available: {@link IdempotencyRecordRepository#insertIfAbsent},
-     * {@code repository.findById(key)}, {@link IdempotencyRecord#getRequestHash},
+     * {@code repository.findById(id)}, {@link IdempotencyRecord#getRequestHash},
      * {@link IdempotencyRecord#complete}, {@link IdempotencyRecord#toReplay}.
      */
     @Transactional
-    public IdempotentResponse execute(String key, String requestHash, Supplier<IdempotentResponse> action) {
+    public IdempotentResponse execute(long clientId, String key, String requestHash, Supplier<IdempotentResponse> action) {
+        IdempotencyRecord.Key id = new IdempotencyRecord.Key(clientId, key);
         // Claim the key BEFORE doing any work. A concurrent duplicate blocks here until this
         // transaction ends, so the action can never run twice for one key.
-        if (repository.insertIfAbsent(key, requestHash) == 1) {
-            return runAndStore(key, action);
+        if (repository.insertIfAbsent(clientId, key, requestHash) == 1) {
+            return runAndStore(id, action);
         }
 
         // The key exists and its transaction has committed, so the record holds a response.
-        Optional<IdempotencyRecord> existing = repository.findById(key);
+        Optional<IdempotencyRecord> existing = repository.findById(id);
         if (existing.isEmpty()) {
             // The cleanup job deleted this expired key between our INSERT and this SELECT (ADR 0016).
             // An expired key counts as unknown, so claim it again exactly like a new key.
-            if (repository.insertIfAbsent(key, requestHash) == 1) {
-                return runAndStore(key, action);
+            if (repository.insertIfAbsent(clientId, key, requestHash) == 1) {
+                return runAndStore(id, action);
             }
             // Another request claimed it in the meantime and has committed: replay that one.
-            existing = Optional.of(repository.findById(key).orElseThrow());
+            existing = Optional.of(repository.findById(id).orElseThrow());
         }
 
         IdempotencyRecord record = existing.get();
@@ -71,9 +72,9 @@ public class IdempotencyService {
         return record.toReplay();
     }
 
-    private IdempotentResponse runAndStore(String key, Supplier<IdempotentResponse> action) {
+    private IdempotentResponse runAndStore(IdempotencyRecord.Key id, Supplier<IdempotentResponse> action) {
         IdempotentResponse response = action.get();   // throws -> rollback, claim is undone
-        IdempotencyRecord record = repository.findById(key).orElseThrow();
+        IdempotencyRecord record = repository.findById(id).orElseThrow();
         record.complete(response);                    // saved at commit (dirty checking)
         return response;
     }

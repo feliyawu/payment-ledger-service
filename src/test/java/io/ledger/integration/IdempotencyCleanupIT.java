@@ -77,9 +77,9 @@ class IdempotencyCleanupIT {
                 new IdempotencyCleanupJob(repository, new SimpleMeterRegistry(), RETENTION, 2);
         smallBatches.deleteCreatedBefore(Instant.now().minus(RETENTION));
 
-        expired.forEach(key -> assertThat(repository.existsById(key)).as(key).isFalse());
-        assertThat(repository.existsById(almostExpired)).isTrue();
-        assertThat(repository.existsById(fresh)).isTrue();
+        expired.forEach(key -> assertThat(keyExists(key)).as(key).isFalse());
+        assertThat(keyExists(almostExpired)).isTrue();
+        assertThat(keyExists(fresh)).isTrue();
     }
 
     @Test
@@ -97,7 +97,7 @@ class IdempotencyCleanupIT {
         // Pretend a day has passed, then let the job expire the key.
         jdbc.update("update idempotency_keys set created_at = now() - interval '25 hours' where idempotency_key = ?", key);
         cleanupJob.run();
-        assertThat(repository.existsById(key)).isFalse();
+        assertThat(keyExists(key)).isFalse();
 
         // The server has forgotten the key: this late retry is a NEW transfer. This is the risk
         // the retention window must cover (ADR 0016).
@@ -106,6 +106,11 @@ class IdempotencyCleanupIT {
         assertThat(lateRetry.getHeaders().containsKey(REPLAYED)).isFalse();
         assertThat(support.consistentBalance(alice)).isEqualTo(800);
         assertThat(support.consistentBalance(bob)).isEqualTo(200);
+    }
+
+    private boolean keyExists(String key) {
+        return jdbc.queryForObject("select count(*) from idempotency_keys where idempotency_key = ?",
+                Integer.class, key) > 0;
     }
 
     private void insertKey(String key, Duration age) {

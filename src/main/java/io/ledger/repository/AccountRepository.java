@@ -31,4 +31,14 @@ public interface AccountRepository extends JpaRepository<Account, Long> {
      */
     @Query("select a.id from Account a where a.id in :ids and a.type = io.ledger.model.AccountType.HOLD")
     List<Long> findHoldAccountIds(@Param("ids") Collection<Long> ids);
+
+    /** Owner of an account, as a scalar projection (no entity loaded, same reason as above). */
+    interface AccountOwner {
+        Long getId();
+
+        Long getOwnerClientId();
+    }
+
+    @Query("select a.id as id, a.ownerClientId as ownerClientId from Account a where a.id in :ids")
+    List<AccountOwner> findOwners(@Param("ids") Collection<Long> ids);
 }

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { call, newKey } from './api.js';
+import { call, loadApiKey, newKey, setApiKey } from './api.js';
 
 // Ledger Explorer: a demo client for the API. It only collects input, calls endpoints and
 // displays responses. All rules (balances, idempotency, locking) live in the backend.
@@ -21,6 +21,7 @@ export default function App() {
           Demo client for the payment ledger API. Amounts are in minor units (10000 = 100.00).
           API docs: <a href="/swagger-ui.html">Swagger UI</a>
         </p>
+        <ApiKeyField />
       </header>
       <div className="grid">
         <CreateAccount run={run} />
@@ -30,6 +31,27 @@ export default function App() {
       </div>
       <ActivityLog entries={log} />
     </main>
+  );
+}
+
+// Every API call needs an X-API-Key (ADR 0020). The UI only forwards it; the backend decides
+// what this key may do.
+function ApiKeyField() {
+  const [value, setValue] = useState(loadApiKey());
+  return (
+    <label className="api-key">
+      API key{' '}
+      <input
+        type="password"
+        placeholder="lk_..."
+        value={value}
+        onChange={(e) => {
+          setValue(e.target.value);
+          setApiKey(e.target.value.trim());
+        }}
+        autoComplete="off"
+      />
+    </label>
   );
 }
 

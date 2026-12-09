@@ -10,6 +10,7 @@ import io.ledger.dto.TransferReversedEvent;
 import io.ledger.exception.InvalidEventException;
 import io.ledger.exception.NotFoundException;
 import io.ledger.model.AccountNotification;
+import io.ledger.model.Caller;
 import io.ledger.repository.AccountNotificationRepository;
 import io.ledger.repository.AccountRepository;
 import io.ledger.repository.ProcessedEventRepository;
@@ -43,6 +44,7 @@ public class NotificationService {
     private final AccountNotificationRepository notifications;
     private final AccountRepository accounts;
     private final ObjectMapper objectMapper;
+    private final AccessPolicy accessPolicy;
     private final Counter processedCounter;
     private final Counter duplicateCounter;
     private final Counter skippedCounter;
@@ -52,11 +54,13 @@ public class NotificationService {
             AccountNotificationRepository notifications,
             AccountRepository accounts,
             ObjectMapper objectMapper,
+            AccessPolicy accessPolicy,
             MeterRegistry meterRegistry) {
         this.processedEvents = processedEvents;
         this.notifications = notifications;
         this.accounts = accounts;
         this.objectMapper = objectMapper;
+        this.accessPolicy = accessPolicy;
         this.processedCounter = eventCounter(meterRegistry, "processed");
         this.duplicateCounter = eventCounter(meterRegistry, "duplicate");
         this.skippedCounter = eventCounter(meterRegistry, "skipped");
@@ -100,7 +104,8 @@ public class NotificationService {
     }
 
     @Transactional(readOnly = true)
-    public List<NotificationResponse> forAccount(long accountId, int limit) {
+    public List<NotificationResponse> forAccount(Caller caller, long accountId, int limit) {
+        accessPolicy.requireCanRead(caller, accountId);
         if (!accounts.existsById(accountId)) {
             throw new NotFoundException("Account", accountId);
         }

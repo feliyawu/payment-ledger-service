@@ -1,5 +1,6 @@
 package io.ledger.service;
 
+import static io.ledger.TestCallers.ADMIN;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -53,12 +54,15 @@ class HoldServiceTest {
     @Mock
     private HoldRepository holdRepository;
 
+    @Mock
+    private AccessPolicy accessPolicy;   // allows everything; ownership is tested in SecurityIT
+
     private HoldService service;
 
     @BeforeEach
     void setUp() {
         service = new HoldService(ledgerService, outboxService, accountRepository, holdAccountRepository,
-                holdRepository, Duration.ofDays(7));
+                holdRepository, accessPolicy, Duration.ofDays(7));
     }
 
     private Hold openHold(Instant expiresAt) {
@@ -84,7 +88,7 @@ class HoldServiceTest {
         givenHold(hold);
         when(ledgerService.post(anyString(), anyList())).thenReturn(entry(77L));
 
-        service.capture(5L, new CaptureRequest(800L));
+        service.capture(ADMIN, 5L, new CaptureRequest(800L));
 
         verify(ledgerService).post(eq("Capture: hotel"), eq(List.of(
                 new PostingLine(9L, -1_000),
@@ -100,7 +104,7 @@ class HoldServiceTest {
         givenHold(openHold(Instant.now().plusSeconds(3_600)));
         when(ledgerService.post(anyString(), anyList())).thenReturn(entry(77L));
 
-        service.capture(5L, CaptureRequest.FULL);
+        service.capture(ADMIN, 5L, CaptureRequest.FULL);
 
         verify(ledgerService).post(anyString(), eq(List.of(new PostingLine(9L, -1_000), new PostingLine(2L, 1_000))));
     }
@@ -109,7 +113,7 @@ class HoldServiceTest {
     void captureMoreThanHeldIsRejected() {
         givenHold(openHold(Instant.now().plusSeconds(3_600)));
 
-        assertThatThrownBy(() -> service.capture(5L, new CaptureRequest(1_001L)))
+        assertThatThrownBy(() -> service.capture(ADMIN, 5L, new CaptureRequest(1_001L)))
                 .isInstanceOf(InvalidHoldException.class);
         verify(ledgerService, never()).post(anyString(), anyList());
     }
@@ -118,7 +122,7 @@ class HoldServiceTest {
     void captureAfterDeadlineIsRejectedEvenBeforeTheJobRan() {
         givenHold(openHold(Instant.now().minusSeconds(1)));
 
-        assertThatThrownBy(() -> service.capture(5L, CaptureRequest.FULL))
+        assertThatThrownBy(() -> service.capture(ADMIN, 5L, CaptureRequest.FULL))
                 .isInstanceOf(HoldNotActiveException.class)
                 .hasMessageContaining("expired");
     }
@@ -129,8 +133,8 @@ class HoldServiceTest {
         hold.markReleased(HoldStatus.VOIDED, 41L, Instant.now());
         when(holdRepository.findByIdForUpdate(5L)).thenReturn(Optional.of(hold));
 
-        assertThatThrownBy(() -> service.capture(5L, CaptureRequest.FULL)).isInstanceOf(HoldNotActiveException.class);
-        assertThatThrownBy(() -> service.voidHold(5L)).isInstanceOf(HoldNotActiveException.class);
+        assertThatThrownBy(() -> service.capture(ADMIN, 5L, CaptureRequest.FULL)).isInstanceOf(HoldNotActiveException.class);
+        assertThatThrownBy(() -> service.voidHold(ADMIN, 5L)).isInstanceOf(HoldNotActiveException.class);
     }
 
     @Test
@@ -139,7 +143,7 @@ class HoldServiceTest {
         givenHold(hold);
         when(ledgerService.post(anyString(), anyList())).thenReturn(entry(77L));
 
-        service.voidHold(5L);
+        service.voidHold(ADMIN, 5L);
 
         verify(ledgerService).post(eq("Void: hotel"), eq(List.of(new PostingLine(9L, -1_000), new PostingLine(1L, 1_000))));
         assertThat(hold.getStatus()).isEqualTo(HoldStatus.VOIDED);
@@ -164,7 +168,7 @@ class HoldServiceTest {
 
     @Test
     void payerAndPayeeMustDiffer() {
-        assertThatThrownBy(() -> service.authorize(new HoldRequest(1L, 1L, 100L, null, null)))
+        assertThatThrownBy(() -> service.authorize(ADMIN, new HoldRequest(1L, 1L, 100L, null, null)))
                 .isInstanceOf(InvalidHoldException.class);
         verify(accountRepository, never()).findByIdForUpdate(any(Long.class));
     }

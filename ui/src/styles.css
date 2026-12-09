@@ -39,3 +39,7 @@ pre { padding: 8px; overflow-x: auto; margin: 6px 0 0; }
 .log li { padding: 4px 0; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
 .log li.error { color: var(--error); }
 .time { color: var(--muted); }
+
+/* API key field in the header (ADR 0020) */
+.api-key { display: flex; align-items: center; gap: 8px; max-width: 420px; margin-top: 8px; }
+.api-key input { flex: 1; }

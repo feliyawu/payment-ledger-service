@@ -12,6 +12,7 @@ import io.ledger.dto.TransferReversedEvent;
 import io.ledger.exception.InvalidTransferException;
 import io.ledger.exception.NotFoundException;
 import io.ledger.exception.TransferAlreadyReversedException;
+import io.ledger.model.Caller;
 import io.ledger.model.JournalEntry;
 import io.ledger.model.LedgerLine;
 import io.ledger.model.PostingLine;
@@ -37,20 +38,23 @@ public class TransferService {
     private final OutboxService outboxService;
     private final JournalEntryRepository journalEntryRepository;
     private final AccountRepository accountRepository;
+    private final AccessPolicy accessPolicy;
 
     public TransferService(
             LedgerService ledgerService,
             OutboxService outboxService,
             JournalEntryRepository journalEntryRepository,
-            AccountRepository accountRepository) {
+            AccountRepository accountRepository,
+            AccessPolicy accessPolicy) {
         this.ledgerService = ledgerService;
         this.outboxService = outboxService;
         this.journalEntryRepository = journalEntryRepository;
         this.accountRepository = accountRepository;
+        this.accessPolicy = accessPolicy;
     }
 
     @Transactional
-    public TransferResponse transfer(TransferRequest request) {
+    public TransferResponse transfer(Caller caller, TransferRequest request) {
         long from = request.fromAccountId();
         long to = request.toAccountId();
         long amount = request.amount();
@@ -58,6 +62,8 @@ public class TransferService {
             throw new InvalidTransferException("Cannot transfer to the same account");
         }
         rejectHoldAccounts(List.of(from, to));
+        // You may send from your own account to anyone's (ADR 0020).
+        accessPolicy.requireCanDebit(caller, List.of(from));
 
         String description = request.description() != null && !request.description().isBlank()
                 ? request.description()
@@ -80,7 +86,7 @@ public class TransferService {
      * is never touched (append-only ledger). An entry can be reversed at most once.
      */
     @Transactional
-    public ReversalResponse reverse(long entryId, ReversalRequest request) {
+    public ReversalResponse reverse(Caller caller, long entryId, ReversalRequest request) {
         // 1. Lock the original entry. Two reversals of the same entry now run one after the other,
         //    so the second one reaches step 3 only after the first has committed.
         JournalEntry original = journalEntryRepository.findByIdForUpdate(entryId)
@@ -99,6 +105,11 @@ public class TransferService {
         // 3b. Entries of holds touch HOLD accounts; reversing one would bypass the hold's state
         //     (e.g. refill the HOLD account of an already captured hold). Use void, or a new transfer.
         rejectHoldAccounts(original.getLines().stream().map(LedgerLine::getAccountId).toList());
+
+        // 3c. A reversal takes the money back from whoever received it, so it is theirs to give
+        //     (or an admin's). The original sender cannot pull money out of someone else's account.
+        accessPolicy.requireCanDebit(caller, original.getLines().stream()
+                .filter(line -> line.getAmount() > 0).map(LedgerLine::getAccountId).toList());
 
         // 4. Mirror image of the original: same accounts, opposite signs. Still sums to zero.
         List<PostingLine> flipped = original.getLines().stream()

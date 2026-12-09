@@ -214,7 +214,7 @@ class LedgerServiceTest {
     }
 
     private static Account account(long id, AccountType type, String currency, long balance) {
-        Account account = new Account("account-" + id, type, currency);
+        Account account = new Account("account-" + id, type, currency, null);
         ReflectionTestUtils.setField(account, "id", id);
         ReflectionTestUtils.setField(account, "balance", balance);
         return account;

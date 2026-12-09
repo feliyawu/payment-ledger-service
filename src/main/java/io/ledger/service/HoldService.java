@@ -12,11 +12,13 @@ import io.ledger.dto.HoldEvents.HoldExpired;
 import io.ledger.dto.HoldEvents.HoldVoided;
 import io.ledger.dto.HoldRequest;
 import io.ledger.dto.HoldResponse;
+import io.ledger.exception.ForbiddenException;
 import io.ledger.exception.HoldNotActiveException;
 import io.ledger.exception.InvalidHoldException;
 import io.ledger.exception.NotFoundException;
 import io.ledger.model.Account;
 import io.ledger.model.AccountType;
+import io.ledger.model.Caller;
 import io.ledger.model.Hold;
 import io.ledger.model.HoldAccount;
 import io.ledger.model.HoldStatus;
@@ -54,6 +56,7 @@ public class HoldService {
     private final AccountRepository accountRepository;
     private final HoldAccountRepository holdAccountRepository;
     private final HoldRepository holdRepository;
+    private final AccessPolicy accessPolicy;
     private final Duration defaultExpiry;
 
     public HoldService(
@@ -62,17 +65,19 @@ public class HoldService {
             AccountRepository accountRepository,
             HoldAccountRepository holdAccountRepository,
             HoldRepository holdRepository,
+            AccessPolicy accessPolicy,
             @Value("${ledger.holds.default-expiry:7d}") Duration defaultExpiry) {
         this.ledgerService = ledgerService;
         this.outboxService = outboxService;
         this.accountRepository = accountRepository;
         this.holdAccountRepository = holdAccountRepository;
         this.holdRepository = holdRepository;
+        this.accessPolicy = accessPolicy;
         this.defaultExpiry = defaultExpiry;
     }
 
     @Transactional
-    public HoldResponse authorize(HoldRequest request) {
+    public HoldResponse authorize(Caller caller, HoldRequest request) {
         long from = request.fromAccountId();
         long to = request.toAccountId();
         long amount = request.amount();
@@ -87,6 +92,11 @@ public class HoldService {
                 .orElseThrow(() -> new NotFoundException("Account", from));
         // 2. Check the payee now, so a hold that could never be captured is refused up front.
         Account payee = accountRepository.findById(to).orElseThrow(() -> new NotFoundException("Account", to));
+        // Only the payer's owner may reserve the payer's money. Checked on the entity we just
+        // locked (fresh), not via a separate query.
+        if (!caller.isAdmin() && !caller.owns(payer.getOwnerClientId())) {
+            throw new ForbiddenException("You may not take money from account " + from);
+        }
         requireNotHoldAccount(payer);
         requireNotHoldAccount(payee);
         if (!payer.getCurrency().equals(payee.getCurrency())) {
@@ -115,9 +125,9 @@ public class HoldService {
     }
 
     @Transactional
-    public HoldResponse capture(long holdId, CaptureRequest request) {
+    public HoldResponse capture(Caller caller, long holdId, CaptureRequest request) {
         // 1. Lock the hold. A concurrent capture/void/expiry waits here, then sees the new status.
-        Hold hold = lockOpenHold(holdId);
+        Hold hold = lockOpenHold(caller, holdId);
         if (Instant.now().isAfter(hold.getExpiresAt())) {
             throw new HoldNotActiveException(holdId, "expired at " + hold.getExpiresAt());
         }
@@ -146,8 +156,8 @@ public class HoldService {
     }
 
     @Transactional
-    public HoldResponse voidHold(long holdId) {
-        Hold hold = lockOpenHold(holdId);
+    public HoldResponse voidHold(Caller caller, long holdId) {
+        Hold hold = lockOpenHold(caller, holdId);
         JournalEntry entry = release(hold, HoldStatus.VOIDED, "Void: ");
         outboxService.record(HoldVoided.TYPE, String.valueOf(hold.getFromAccountId()),
                 new HoldVoided(holdId, hold.getFromAccountId(), hold.getAmount(), entry.getId()));
@@ -173,10 +183,10 @@ public class HoldService {
         return true;
     }
 
-    public HoldResponse get(long holdId) {
-        return holdRepository.findById(holdId)
-                .map(HoldResponse::from)
-                .orElseThrow(() -> new NotFoundException("Hold", holdId));
+    public HoldResponse get(Caller caller, long holdId) {
+        Hold hold = holdRepository.findById(holdId).orElseThrow(() -> new NotFoundException("Hold", holdId));
+        accessPolicy.requireOwnsAny(caller, List.of(hold.getFromAccountId(), hold.getToAccountId()));
+        return HoldResponse.from(hold);
     }
 
     /** Void or expiry: the whole amount goes back to the payer. Caller holds the hold's row lock. */
@@ -188,9 +198,12 @@ public class HoldService {
         return entry;
     }
 
-    private Hold lockOpenHold(long holdId) {
+    private Hold lockOpenHold(Caller caller, long holdId) {
         Hold hold = holdRepository.findByIdForUpdate(holdId)
                 .orElseThrow(() -> new NotFoundException("Hold", holdId));
+        // Payer or payee: the shop captures, either side may cancel (ADR 0020). Checked before the
+        // status, so strangers learn nothing about the hold's state.
+        accessPolicy.requireOwnsAny(caller, List.of(hold.getFromAccountId(), hold.getToAccountId()));
         if (hold.getStatus() != HoldStatus.AUTHORIZED) {
             throw new HoldNotActiveException(holdId, hold.getStatus());
         }
@@ -202,8 +215,8 @@ public class HoldService {
         return holdAccountRepository.findById(payer.getId())
                 .map(HoldAccount::getHoldAccountId)
                 .orElseGet(() -> {
-                    Account holdAccount = accountRepository.save(
-                            new Account("Holds of account " + payer.getId(), AccountType.HOLD, payer.getCurrency()));
+                    Account holdAccount = accountRepository.save(new Account("Holds of account " + payer.getId(),
+                            AccountType.HOLD, payer.getCurrency(), payer.getOwnerClientId()));
                     holdAccountRepository.save(new HoldAccount(payer.getId(), holdAccount.getId()));
                     return holdAccount.getId();
                 });

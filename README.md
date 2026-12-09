@@ -3,7 +3,7 @@
 A double-entry payment ledger API built as a personal learning and portfolio project.
 It focuses on correct money movement: double-entry accounting, idempotent writes, and safe concurrency.
 
-> Status: All milestones done (accounts, double-entry ledger, transfers with safe concurrency, idempotency keys, reconciliation, transactional outbox to Kafka, Redis balance cache, observability, k6 load tests, Ledger Explorer demo UI, transfer reversals, idempotency key expiry, idempotent Kafka consumer, account statements, holds; Cloud Run deploy prepared).
+> Status: All milestones done (accounts, double-entry ledger, transfers with safe concurrency, idempotency keys, reconciliation, transactional outbox to Kafka, Redis balance cache, observability, k6 load tests, Ledger Explorer demo UI, transfer reversals, idempotency key expiry, idempotent Kafka consumer, account statements, holds, API key auth; Cloud Run deploy prepared).
 
 ## Tech stack
 
@@ -21,7 +21,7 @@ add `-Dskip.installnodenpm -Dskip.npm` to skip the UI. UI hot reload: `cd ui && 
 Everything in Docker (PostgreSQL, Kafka, Redis and the app):
 
 ```bash
-cp .env.example .env          # then set DB_PASSWORD
+cp .env.example .env          # then set DB_PASSWORD and LEDGER_ADMIN_API_KEY
 docker compose up -d --build
 ```
 
@@ -37,7 +37,22 @@ docker compose up -d postgres kafka redis
 - Metrics (Prometheus format): http://localhost:8080/actuator/prometheus
 - Optional Prometheus + Jaeger: `TRACING_SAMPLING_PROBABILITY=1.0 docker compose --profile observability up -d --build`,
   then http://localhost:9090 (metrics) and http://localhost:16686 (traces). See ADR 0012.
-- Swagger UI: http://localhost:8080/swagger-ui.html
+- Swagger UI: http://localhost:8080/swagger-ui.html (click **Authorize** and paste an API key)
+
+### API keys (ADR 0020)
+
+Every API call needs an `X-API-Key` header. On startup the app creates an ADMIN client from
+`LEDGER_ADMIN_API_KEY` in `.env`. Use it to create keys for other clients:
+
+```bash
+curl -s -X POST http://localhost:8080/admin/clients \
+  -H "X-API-Key: $LEDGER_ADMIN_API_KEY" -H "Idempotency-Key: $(uuidgen)" \
+  -H "Content-Type: application/json" -d '{"name":"shop","role":"CLIENT"}'
+# -> {"id":2,"name":"shop","role":"CLIENT",...,"apiKey":"lk_..."}   (shown once; store it)
+```
+
+A CLIENT sees and spends only its own accounts and can create only CUSTOMER accounts. ADMIN can
+do everything, including SYSTEM accounts and reconciliation.
 
 ## Run tests
 
@@ -83,3 +98,4 @@ Architecture Decision Records live in [`docs/adr/`](docs/adr/). Start with
 | 14 | Kafka consumer: idempotent account notifications (dedup table, DLT), `GET /accounts/{id}/notifications` | Done |
 | 15 | Account statement: running `balance_after` per line, cursor pagination, `balance?asOf=` | Done |
 | 16 | Holds: authorize → capture (partial) / void, expiry job, per-payer HOLD account | Done |
+| 17 | API key auth: hashed keys, CLIENT/ADMIN, account ownership, per-client idempotency keys | Done |

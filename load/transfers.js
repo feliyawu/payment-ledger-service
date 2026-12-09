@@ -14,6 +14,8 @@ import { uuidv4 } from 'https://jslib.k6.io/k6-utils/1.4.0/index.js';
 const BASE_URL = __ENV.BASE_URL || 'http://localhost:8080';
 const CUSTOMERS = Number(__ENV.CUSTOMERS || 50);
 const DURATION = __ENV.DURATION || '1m';
+// An ADMIN key (ADR 0020): setup creates SYSTEM accounts and teardown runs a reconciliation.
+const API_KEY = __ENV.API_KEY || fail('Set API_KEY, e.g. -e API_KEY=$LEDGER_ADMIN_API_KEY');
 
 // Anything other than 201 (done) or 422 (insufficient funds, a valid business answer).
 const unexpected = new Counter('unexpected_responses');
@@ -50,7 +52,7 @@ export const options = {
 
 function post(path, body, key) {
   return http.post(`${BASE_URL}${path}`, JSON.stringify(body), {
-    headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key || uuidv4() },
+    headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key || uuidv4(), 'X-API-Key': API_KEY },
     tags: { name: path },
   });
 }

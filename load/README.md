@@ -19,13 +19,13 @@ Start the stack (`docker compose up -d --build`), then either:
 
 ```bash
 # k6 installed locally (brew install k6)
-k6 run load/transfers.js
+k6 run -e API_KEY=$LEDGER_ADMIN_API_KEY load/transfers.js
 
 # or with Docker (macOS/Windows: reach the host via host.docker.internal)
-docker run --rm -i -e BASE_URL=http://host.docker.internal:8080 grafana/k6:0.54.0 run - < load/transfers.js
+docker run --rm -i -e BASE_URL=http://host.docker.internal:8080 -e API_KEY=$LEDGER_ADMIN_API_KEY grafana/k6:0.54.0 run - < load/transfers.js
 ```
 
-Options: `BASE_URL` (default `http://localhost:8080`), `CUSTOMERS` (default 50),
+Options: `API_KEY` (required, an ADMIN key, ADR 0020), `BASE_URL` (default `http://localhost:8080`), `CUSTOMERS` (default 50),
 `DURATION` per scenario (default `1m`). Example: `k6 run -e DURATION=30s load/transfers.js`.
 
 ## Reading the result

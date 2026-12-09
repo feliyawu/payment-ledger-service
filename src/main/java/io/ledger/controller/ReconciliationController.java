@@ -2,6 +2,7 @@ package io.ledger.controller;
 
 import java.util.Map;
 
+import io.ledger.model.Caller;
 import io.ledger.dto.ReconciliationResponse;
 import io.ledger.service.ReconciliationService;
 
@@ -14,6 +15,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -38,8 +40,9 @@ public class ReconciliationController {
     @PostMapping
     @ApiResponse(responseCode = "201", content = @Content(schema = @Schema(implementation = ReconciliationResponse.class)))
     public ResponseEntity<String> run(
+            @AuthenticationPrincipal Caller caller,   // ADMIN only (SecurityConfig)
             @RequestHeader("Idempotency-Key") @NotBlank @Size(max = 255) String idempotencyKey) {
-        return idempotentRequests.handle(idempotencyKey, "POST /reconciliations", Map.of(), HttpStatus.CREATED,
+        return idempotentRequests.handle(caller, idempotencyKey, "POST /reconciliations", Map.of(), HttpStatus.CREATED,
                 reconciliationService::reconcile,
                 run -> ServletUriComponentsBuilder.fromCurrentRequest()
                         .path("/{id}")
