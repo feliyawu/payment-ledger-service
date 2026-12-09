@@ -3,7 +3,7 @@
 A double-entry payment ledger API built as a personal learning and portfolio project.
 It focuses on correct money movement: double-entry accounting, idempotent writes, and safe concurrency.
 
-> Status: All milestones done (accounts, double-entry ledger, transfers with safe concurrency, idempotency keys, reconciliation, transactional outbox to Kafka, Redis balance cache, observability, k6 load tests, Ledger Explorer demo UI, transfer reversals, idempotency key expiry, idempotent Kafka consumer; Cloud Run deploy prepared).
+> Status: All milestones done (accounts, double-entry ledger, transfers with safe concurrency, idempotency keys, reconciliation, transactional outbox to Kafka, Redis balance cache, observability, k6 load tests, Ledger Explorer demo UI, transfer reversals, idempotency key expiry, idempotent Kafka consumer, account statements; Cloud Run deploy prepared).
 
 ## Tech stack
 
@@ -81,3 +81,4 @@ Architecture Decision Records live in [`docs/adr/`](docs/adr/). Start with
 | 12 | Transfer reversal: `POST /transfers/{id}/reversal`, a new reversing entry, at most once per transfer | Done |
 | 13 | Idempotency key expiry: hourly batched cleanup after a 24 h retention window | Done |
 | 14 | Kafka consumer: idempotent account notifications (dedup table, DLT), `GET /accounts/{id}/notifications` | Done |
+| 15 | Account statement: running `balance_after` per line, cursor pagination, `balance?asOf=` | Done |

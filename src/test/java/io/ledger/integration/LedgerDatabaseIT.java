@@ -118,7 +118,8 @@ class LedgerDatabaseIT {
     }
 
     private void insertLine(long entryId, long accountId, long amount) {
-        jdbc.update("INSERT INTO ledger_lines (journal_entry_id, account_id, amount) VALUES (?, ?, ?)",
+        // balance_after is not what these tests check (they test the triggers), so any value will do.
+        jdbc.update("INSERT INTO ledger_lines (journal_entry_id, account_id, amount, balance_after) VALUES (?, ?, ?, 0)",
                 entryId, accountId, amount);
     }
 

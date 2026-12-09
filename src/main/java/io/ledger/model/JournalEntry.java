@@ -59,8 +59,12 @@ public class JournalEntry {
         this.createdAt = Instant.now();
     }
 
-    public void addLine(long accountId, long amount) {
-        lines.add(new LedgerLine(this, accountId, amount));
+    /**
+     * @param balanceAfter the account's balance right after this line. Only {@code LedgerService}
+     *                     knows it (it holds the account lock), so only it should add lines.
+     */
+    public void addLine(long accountId, long amount, long balanceAfter) {
+        lines.add(new LedgerLine(this, accountId, amount, balanceAfter));
     }
 
     public Long getId() {

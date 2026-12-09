@@ -90,6 +90,19 @@ class LedgerServiceTest {
     }
 
     @Test
+    void eachLineRecordsTheRunningBalanceOfItsAccount() {
+        // Account 4 starts at 5_000 and appears twice: -1_000 then -500.
+        JournalEntry entry = ledgerService.post("split", List.of(
+                new PostingLine(4L, -1_000),
+                new PostingLine(2L, 1_500),
+                new PostingLine(4L, -500)));
+
+        assertThat(entry.getLines()).extracting(LedgerLine::getAccountId, LedgerLine::getBalanceAfter)
+                .containsExactly(tuple(4L, 4_000L), tuple(2L, 1_500L), tuple(4L, 3_500L));
+        assertThat(accounts.get(4L).getBalance()).isEqualTo(3_500);
+    }
+
+    @Test
     void sumsSeveralLinesForTheSameAccount() {
         ledgerService.post("split", List.of(
                 new PostingLine(1L, -10_000),
