@@ -13,6 +13,7 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.OneToMany;
+import jakarta.persistence.OrderBy;
 import jakarta.persistence.Table;
 
 import org.hibernate.annotations.Immutable;
@@ -36,7 +37,12 @@ public class JournalEntry {
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
+    /** Set only on a reversing entry: the id of the entry it undoes. Unique in the database. */
+    @Column(name = "reverses_entry_id", updatable = false)
+    private Long reversesEntryId;
+
     @OneToMany(mappedBy = "journalEntry", cascade = CascadeType.PERSIST)
+    @OrderBy("id")
     private List<LedgerLine> lines = new ArrayList<>();
 
     protected JournalEntry() {
@@ -44,7 +50,12 @@ public class JournalEntry {
     }
 
     public JournalEntry(String description) {
+        this(description, null);
+    }
+
+    public JournalEntry(String description, Long reversesEntryId) {
         this.description = Objects.requireNonNull(description, "description");
+        this.reversesEntryId = reversesEntryId;
         this.createdAt = Instant.now();
     }
 
@@ -62,6 +73,14 @@ public class JournalEntry {
 
     public Instant getCreatedAt() {
         return createdAt;
+    }
+
+    public Long getReversesEntryId() {
+        return reversesEntryId;
+    }
+
+    public boolean isReversal() {
+        return reversesEntryId != null;
     }
 
     public List<LedgerLine> getLines() {

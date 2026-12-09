@@ -11,6 +11,8 @@ import io.ledger.model.AccountType;
 import io.ledger.service.AccountService;
 import io.ledger.service.LedgerService;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+
 import org.springframework.boot.test.web.client.TestRestTemplate;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
@@ -22,6 +24,8 @@ import org.springframework.http.ResponseEntity;
  * Shared helpers for transfer integration tests: create accounts, fund them, call the API.
  */
 record TransferTestSupport(TestRestTemplate rest, AccountService accounts, LedgerService ledger) {
+
+    private static final ObjectMapper JSON = new ObjectMapper();
 
     long createAccount(AccountType type, String currency) {
         return accounts.create(new CreateAccountRequest("test", type, currency)).id();
@@ -41,6 +45,22 @@ record TransferTestSupport(TestRestTemplate rest, AccountService accounts, Ledge
         headers.set("Idempotency-Key", UUID.randomUUID().toString());
         Map<String, Object> body = Map.of("fromAccountId", from, "toAccountId", to, "amount", amount);
         return rest.postForEntity("/transfers", new HttpEntity<>(body, headers), String.class);
+    }
+
+    /** {@code POST /transfers/{id}/reversal} with the given key and no body. */
+    ResponseEntity<String> reverse(long entryId, String idempotencyKey) {
+        HttpHeaders headers = new HttpHeaders();
+        headers.set("Idempotency-Key", idempotencyKey);
+        return rest.postForEntity("/transfers/{id}/reversal", new HttpEntity<>(headers), String.class, entryId);
+    }
+
+    /** Reads {@code journalEntryId} from a transfer or reversal response body. */
+    static long journalEntryId(ResponseEntity<String> response) {
+        try {
+            return JSON.readTree(response.getBody()).get("journalEntryId").asLong();
+        } catch (Exception e) {
+            throw new IllegalStateException("No journalEntryId in " + response.getBody(), e);
+        }
     }
 
     long cachedBalance(long accountId) {

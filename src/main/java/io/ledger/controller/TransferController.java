@@ -1,5 +1,7 @@
 package io.ledger.controller;
 
+import io.ledger.dto.ReversalRequest;
+import io.ledger.dto.ReversalResponse;
 import io.ledger.dto.TransferRequest;
 import io.ledger.dto.TransferResponse;
 import io.ledger.service.TransferService;
@@ -14,6 +16,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -39,5 +42,21 @@ public class TransferController {
             @Valid @RequestBody TransferRequest request) {
         return idempotentRequests.handle(idempotencyKey, "POST /transfers", request, HttpStatus.CREATED,
                 () -> transferService.transfer(request), null);
+    }
+
+    /**
+     * Undoes a transfer with a new reversing journal entry. The body is optional. The entry id is
+     * part of the idempotency fingerprint, so one key cannot be replayed onto a different transfer.
+     */
+    @PostMapping("/transfers/{entryId}/reversal")
+    @ApiResponse(responseCode = "201", content = @Content(schema = @Schema(implementation = ReversalResponse.class)))
+    public ResponseEntity<String> reverse(
+            @PathVariable long entryId,
+            @RequestHeader("Idempotency-Key") @NotBlank @Size(max = 255) String idempotencyKey,
+            @Valid @RequestBody(required = false) ReversalRequest request) {
+        // "no body" and "{}" are the same request, so they must produce the same fingerprint.
+        ReversalRequest body = request == null ? ReversalRequest.EMPTY : request;
+        return idempotentRequests.handle(idempotencyKey, "POST /transfers/" + entryId + "/reversal", body,
+                HttpStatus.CREATED, () -> transferService.reverse(entryId, body), null);
     }
 }
