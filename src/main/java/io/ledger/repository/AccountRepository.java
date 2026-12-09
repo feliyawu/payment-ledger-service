@@ -1,5 +1,7 @@
 package io.ledger.repository;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 
 import io.ledger.model.Account;
@@ -20,4 +22,13 @@ public interface AccountRepository extends JpaRepository<Account, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select a from Account a where a.id = :id")
     Optional<Account> findByIdForUpdate(@Param("id") long id);
+
+    /**
+     * Which of these ids are HOLD accounts. Returns ids only, on purpose: loading Account entities
+     * here would put them, unlocked, into the persistence context, and a later
+     * {@link #findByIdForUpdate} in the same transaction would then return that stale object
+     * (old balance) even though the row is locked. That is a lost update.
+     */
+    @Query("select a.id from Account a where a.id in :ids and a.type = io.ledger.model.AccountType.HOLD")
+    List<Long> findHoldAccountIds(@Param("ids") Collection<Long> ids);
 }

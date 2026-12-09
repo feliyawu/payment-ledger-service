@@ -15,7 +15,13 @@ public enum AccountType {
      * Internal platform account, e.g. money entering or leaving the system.
      * Goes negative by design: its balance mirrors money that came from outside the ledger.
      */
-    SYSTEM(true);
+    SYSTEM(true),
+
+    /**
+     * Money reserved by holds of one payer account (ADR 0019). Created automatically by
+     * {@code HoldService}, never through the API, and only {@code HoldService} moves money in or out.
+     */
+    HOLD(false);
 
     private final boolean allowsNegativeBalance;
 

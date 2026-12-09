@@ -26,6 +26,7 @@ import io.ledger.exception.NotFoundException;
 import io.ledger.exception.TransferAlreadyReversedException;
 import io.ledger.model.JournalEntry;
 import io.ledger.model.PostingLine;
+import io.ledger.repository.AccountRepository;
 import io.ledger.repository.JournalEntryRepository;
 
 import org.junit.jupiter.api.Test;
@@ -46,6 +47,9 @@ class TransferServiceTest {
 
     @Mock
     private JournalEntryRepository journalEntryRepository;
+
+    @Mock
+    private AccountRepository accountRepository;   // findAllById -> empty list: no HOLD accounts
 
     @InjectMocks
     private TransferService transferService;

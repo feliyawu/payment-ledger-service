@@ -15,6 +15,7 @@ import io.ledger.exception.TransferAlreadyReversedException;
 import io.ledger.model.JournalEntry;
 import io.ledger.model.LedgerLine;
 import io.ledger.model.PostingLine;
+import io.ledger.repository.AccountRepository;
 import io.ledger.repository.JournalEntryRepository;
 
 import org.springframework.dao.DataIntegrityViolationException;
@@ -35,12 +36,17 @@ public class TransferService {
     private final LedgerService ledgerService;
     private final OutboxService outboxService;
     private final JournalEntryRepository journalEntryRepository;
+    private final AccountRepository accountRepository;
 
     public TransferService(
-            LedgerService ledgerService, OutboxService outboxService, JournalEntryRepository journalEntryRepository) {
+            LedgerService ledgerService,
+            OutboxService outboxService,
+            JournalEntryRepository journalEntryRepository,
+            AccountRepository accountRepository) {
         this.ledgerService = ledgerService;
         this.outboxService = outboxService;
         this.journalEntryRepository = journalEntryRepository;
+        this.accountRepository = accountRepository;
     }
 
     @Transactional
@@ -51,6 +57,7 @@ public class TransferService {
         if (from == to) {
             throw new InvalidTransferException("Cannot transfer to the same account");
         }
+        rejectHoldAccounts(List.of(from, to));
 
         String description = request.description() != null && !request.description().isBlank()
                 ? request.description()
@@ -89,6 +96,10 @@ public class TransferService {
             throw new TransferAlreadyReversedException(entryId);
         }
 
+        // 3b. Entries of holds touch HOLD accounts; reversing one would bypass the hold's state
+        //     (e.g. refill the HOLD account of an already captured hold). Use void, or a new transfer.
+        rejectHoldAccounts(original.getLines().stream().map(LedgerLine::getAccountId).toList());
+
         // 4. Mirror image of the original: same accounts, opposite signs. Still sums to zero.
         List<PostingLine> flipped = original.getLines().stream()
                 .map(line -> new PostingLine(line.getAccountId(), -line.getAmount()))
@@ -120,6 +131,20 @@ public class TransferService {
                 new TransferReversedEvent(reversal.getId(), entryId, lines, reversal.getCreatedAt()));
 
         return new ReversalResponse(reversal.getId(), entryId, reversal.getDescription(), lines, reversal.getCreatedAt());
+    }
+
+    /**
+     * HOLD accounts are moved only by {@link HoldService} (ADR 0019). Unknown ids are ignored here;
+     * {@code LedgerService} reports them as 404.
+     */
+    private void rejectHoldAccounts(List<Long> accountIds) {
+        // Ids only. Never load Account entities before LedgerService locks them: Hibernate would
+        // hand LedgerService the stale, unlocked copy (see AccountRepository#findHoldAccountIds).
+        List<Long> holdAccounts = accountRepository.findHoldAccountIds(accountIds);
+        if (!holdAccounts.isEmpty()) {
+            throw new InvalidTransferException(
+                    "Account " + holdAccounts.get(0) + " is a HOLD account; use the /holds endpoints");
+        }
     }
 
     /** The account money left in the original transfer (its negative line). */

@@ -78,6 +78,10 @@ ledger:
     retention: 24h
     cleanup-cron: "0 30 * * * *"   # hourly at :30; "-" disables
     cleanup-batch-size: 1000
+  holds:
+    default-expiry: 7d                # an uncaptured hold is released after this (ADR 0019)
+    expiry-cron: "0 * * * * *"        # every minute; "-" disables
+    expiry-batch-size: 100
   notifications:
     consumer:
       enabled: true
