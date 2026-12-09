@@ -130,6 +130,10 @@ public class LedgerService {
     /**
      * Every transaction locks accounts in the same global order (ascending id). Two transfers
      * A->B and B->A then both try A first, so one simply waits instead of deadlocking.
+     *
+     * <p>Callers must not load these Account entities earlier in the same transaction: Hibernate
+     * would return that already-loaded (unlocked, possibly stale) object here although the row is
+     * now locked, and the balance check would use an old balance. TransferConcurrencyIT catches it.
      */
     private List<Account> lockInAscendingIdOrder(SortedSet<Long> accountIds) {
         List<Account> locked = new ArrayList<>();

@@ -55,6 +55,13 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return problem;
     }
 
+    @ExceptionHandler(HoldNotActiveException.class)
+    ProblemDetail handleHoldNotActive(HoldNotActiveException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
+        problem.setTitle("Hold not active");
+        return problem;
+    }
+
     @ExceptionHandler(ReconciliationInProgressException.class)
     ProblemDetail handleReconciliationInProgress(ReconciliationInProgressException ex) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
