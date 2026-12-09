@@ -85,6 +85,36 @@ class IdempotencyServiceTest {
     }
 
     @Test
+    void keyDeletedByCleanupMidRequestIsClaimedAgainAndRuns() {
+        IdempotencyRecord record = mock(IdempotencyRecord.class);
+        // 1st INSERT: key exists. SELECT: gone (cleanup job deleted it). 2nd INSERT: claimed.
+        when(repository.insertIfAbsent(KEY, HASH)).thenReturn(0, 1);
+        when(repository.findById(KEY)).thenReturn(Optional.empty()).thenReturn(Optional.of(record));
+
+        IdempotentResponse response = service.execute(KEY, HASH, action);
+
+        assertThat(response).isEqualTo(FRESH);
+        assertThat(actionRuns).hasValue(1);
+        verify(record).complete(FRESH);
+    }
+
+    @Test
+    void keyDeletedByCleanupThenClaimedByAnotherRequestIsReplayed() {
+        IdempotencyRecord record = mock(IdempotencyRecord.class);
+        IdempotentResponse stored = new IdempotentResponse(201, "{\"id\":1}", null, true);
+        // Deleted between our INSERT and SELECT, then another request claimed and committed it.
+        when(repository.insertIfAbsent(KEY, HASH)).thenReturn(0, 0);
+        when(repository.findById(KEY)).thenReturn(Optional.empty()).thenReturn(Optional.of(record));
+        when(record.getRequestHash()).thenReturn(HASH);
+        when(record.toReplay()).thenReturn(stored);
+
+        IdempotentResponse response = service.execute(KEY, HASH, action);
+
+        assertThat(response).isEqualTo(stored);
+        assertThat(actionRuns).hasValue(0);
+    }
+
+    @Test
     void failingActionPropagatesAndStoresNothing() {
         IdempotencyRecord record = mock(IdempotencyRecord.class);
         when(repository.insertIfAbsent(KEY, HASH)).thenReturn(1);

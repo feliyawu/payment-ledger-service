@@ -67,3 +67,8 @@ ledger:
   balance-cache:
     enabled: true
     ttl: 30s
+  idempotency:
+    # Keys older than this are deleted; a retry after that runs again (ADR 0016).
+    retention: 24h
+    cleanup-cron: "0 30 * * * *"   # hourly at :30; "-" disables
+    cleanup-batch-size: 1000
