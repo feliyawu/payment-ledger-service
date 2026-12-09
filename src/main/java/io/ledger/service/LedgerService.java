@@ -1,7 +1,9 @@
 package io.ledger.service;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.SortedMap;
@@ -87,11 +89,19 @@ public class LedgerService {
             }
         }
 
+        // Running balance per account, starting from the balance before this entry. Exact,
+        // because we hold every account's row lock: nobody else can post in between (ADR 0018).
+        Map<Long, Long> running = new HashMap<>();
+        accounts.forEach(account -> running.put(account.getId(), account.getBalance()));
+
         // All checks passed: apply. Hibernate flushes the balance UPDATEs at commit (dirty checking).
         accounts.forEach(account -> account.applyLedgerDelta(deltas.get(account.getId())));
 
         JournalEntry entry = new JournalEntry(description, reversesEntryId);
-        lines.forEach(line -> entry.addLine(line.accountId(), line.amount()));
+        for (PostingLine line : lines) {
+            long balanceAfter = running.merge(line.accountId(), line.amount(), Math::addExact);
+            entry.addLine(line.accountId(), line.amount(), balanceAfter);
+        }
         JournalEntry saved = journalEntryRepository.save(entry);
 
         // Read cache only (ADR 0011). Evicted after COMMIT; the checks above never use the cache.

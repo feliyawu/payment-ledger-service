@@ -36,6 +36,10 @@ public class LedgerLine {
     @Column(nullable = false, updatable = false)
     private long amount;
 
+    /** Account balance right after this line, like a bank statement (ADR 0018). */
+    @Column(name = "balance_after", nullable = false, updatable = false)
+    private long balanceAfter;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -43,10 +47,11 @@ public class LedgerLine {
         // for JPA
     }
 
-    LedgerLine(JournalEntry journalEntry, long accountId, long amount) {
+    LedgerLine(JournalEntry journalEntry, long accountId, long amount, long balanceAfter) {
         this.journalEntry = journalEntry;
         this.accountId = accountId;
         this.amount = amount;
+        this.balanceAfter = balanceAfter;
         this.createdAt = Instant.now();
     }
 
@@ -60,6 +65,10 @@ public class LedgerLine {
 
     public long getAmount() {
         return amount;
+    }
+
+    public long getBalanceAfter() {
+        return balanceAfter;
     }
 
     public Instant getCreatedAt() {

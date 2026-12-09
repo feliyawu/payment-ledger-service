@@ -97,8 +97,8 @@ class TransferServiceTest {
     /** Entry 12: account 1 paid 2 500 to account 2. */
     private JournalEntry originalTransfer() {
         JournalEntry entry = new JournalEntry("rent");
-        entry.addLine(1L, -2_500);
-        entry.addLine(2L, 2_500);
+        entry.addLine(1L, -2_500, 7_500);
+        entry.addLine(2L, 2_500, 2_500);
         return entry;
     }
 
