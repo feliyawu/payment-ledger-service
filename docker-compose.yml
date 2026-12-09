@@ -75,6 +75,8 @@ services:
       KAFKA_BOOTSTRAP_SERVERS: kafka:29092
       REDIS_HOST: redis
       REDIS_PORT: 6379
+      # First ADMIN API key (ADR 0020), at least 32 characters.
+      LEDGER_ADMIN_API_KEY: ${LEDGER_ADMIN_API_KEY:?Set LEDGER_ADMIN_API_KEY in .env (copy .env.example)}
       # Traces go to Jaeger when the observability profile runs; 0.0 exports nothing.
       TRACING_SAMPLING_PROBABILITY: ${TRACING_SAMPLING_PROBABILITY:-0.0}
       OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318/v1/traces

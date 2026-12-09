@@ -1,5 +1,6 @@
 package io.ledger.controller;
 
+import io.ledger.model.Caller;
 import io.ledger.dto.AccountResponse;
 import io.ledger.dto.CreateAccountRequest;
 import io.ledger.service.AccountService;
@@ -14,6 +15,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -40,10 +42,11 @@ public class AccountController {
     @PostMapping
     @ApiResponse(responseCode = "201", content = @Content(schema = @Schema(implementation = AccountResponse.class)))
     public ResponseEntity<String> create(
+            @AuthenticationPrincipal Caller caller,
             @RequestHeader("Idempotency-Key") @NotBlank @Size(max = 255) String idempotencyKey,
             @Valid @RequestBody CreateAccountRequest request) {
-        return idempotentRequests.handle(idempotencyKey, "POST /accounts", request, HttpStatus.CREATED,
-                () -> accountService.create(request),
+        return idempotentRequests.handle(caller, idempotencyKey, "POST /accounts", request, HttpStatus.CREATED,
+                () -> accountService.create(caller, request),
                 created -> ServletUriComponentsBuilder.fromCurrentRequest()
                         .path("/{id}")
                         .buildAndExpand(created.id())
@@ -51,7 +54,7 @@ public class AccountController {
     }
 
     @GetMapping("/{id}")
-    public AccountResponse get(@PathVariable long id) {
-        return accountService.get(id);
+    public AccountResponse get(@AuthenticationPrincipal Caller caller, @PathVariable long id) {
+        return accountService.get(caller, id);
     }
 }

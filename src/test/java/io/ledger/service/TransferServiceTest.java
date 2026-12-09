@@ -1,5 +1,6 @@
 package io.ledger.service;
 
+import static io.ledger.TestCallers.ADMIN;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -49,6 +50,9 @@ class TransferServiceTest {
     private JournalEntryRepository journalEntryRepository;
 
     @Mock
+    private AccessPolicy accessPolicy;
+
+    @Mock
     private AccountRepository accountRepository;   // findAllById -> empty list: no HOLD accounts
 
     @InjectMocks
@@ -58,7 +62,7 @@ class TransferServiceTest {
     void postsDebitOnSourceAndCreditOnDestination() {
         when(ledgerService.post(anyString(), anyList())).thenReturn(new JournalEntry("rent"));
 
-        TransferResponse response = transferService.transfer(new TransferRequest(1L, 2L, 2_500L, "rent"));
+        TransferResponse response = transferService.transfer(ADMIN, new TransferRequest(1L, 2L, 2_500L, "rent"));
 
         verify(ledgerService).post(eq("rent"), eq(List.of(
                 new PostingLine(1L, -2_500),
@@ -71,7 +75,7 @@ class TransferServiceTest {
     void recordsTransferCompletedEventKeyedBySourceAccount() {
         when(ledgerService.post(anyString(), anyList())).thenReturn(new JournalEntry("rent"));
 
-        transferService.transfer(new TransferRequest(1L, 2L, 2_500L, "rent"));
+        transferService.transfer(ADMIN, new TransferRequest(1L, 2L, 2_500L, "rent"));
 
         ArgumentCaptor<TransferCompletedEvent> event = ArgumentCaptor.forClass(TransferCompletedEvent.class);
         verify(outboxService).record(eq(TransferCompletedEvent.TYPE), eq("1"), event.capture());
@@ -84,14 +88,14 @@ class TransferServiceTest {
     void usesDefaultDescriptionWhenBlank() {
         when(ledgerService.post(anyString(), anyList())).thenAnswer(inv -> new JournalEntry(inv.getArgument(0)));
 
-        TransferResponse response = transferService.transfer(new TransferRequest(1L, 2L, 100L, " "));
+        TransferResponse response = transferService.transfer(ADMIN, new TransferRequest(1L, 2L, 100L, " "));
 
         assertThat(response.description()).isEqualTo("Transfer from account 1 to account 2");
     }
 
     @Test
     void rejectsTransferToSameAccount() {
-        assertThatThrownBy(() -> transferService.transfer(new TransferRequest(1L, 1L, 100L, null)))
+        assertThatThrownBy(() -> transferService.transfer(ADMIN, new TransferRequest(1L, 1L, 100L, null)))
                 .isInstanceOf(InvalidTransferException.class);
         verify(ledgerService, never()).post(any(), any());
     }
@@ -112,7 +116,7 @@ class TransferServiceTest {
         when(ledgerService.post(anyString(), anyList(), eq(12L)))
                 .thenAnswer(inv -> new JournalEntry(inv.getArgument(0), 12L));
 
-        ReversalResponse response = transferService.reverse(12L, ReversalRequest.EMPTY);
+        ReversalResponse response = transferService.reverse(ADMIN, 12L, ReversalRequest.EMPTY);
 
         verify(ledgerService).post(eq("Reversal of journal entry 12"), eq(List.of(
                 new PostingLine(1L, 2_500),
@@ -126,7 +130,7 @@ class TransferServiceTest {
         when(journalEntryRepository.findByIdForUpdate(12L)).thenReturn(Optional.of(originalTransfer()));
         when(ledgerService.post(anyString(), anyList(), eq(12L))).thenReturn(new JournalEntry("x", 12L));
 
-        transferService.reverse(12L, new ReversalRequest("customer refund"));
+        transferService.reverse(ADMIN, 12L, new ReversalRequest("customer refund"));
 
         ArgumentCaptor<TransferReversedEvent> event = ArgumentCaptor.forClass(TransferReversedEvent.class);
         verify(outboxService).record(eq(TransferReversedEvent.TYPE), eq("1"), event.capture());
@@ -138,7 +142,7 @@ class TransferServiceTest {
     void reversalOfUnknownEntryIsNotFound() {
         when(journalEntryRepository.findByIdForUpdate(99L)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> transferService.reverse(99L, ReversalRequest.EMPTY))
+        assertThatThrownBy(() -> transferService.reverse(ADMIN, 99L, ReversalRequest.EMPTY))
                 .isInstanceOf(NotFoundException.class);
         verify(ledgerService, never()).post(any(), any(), any());
     }
@@ -148,7 +152,7 @@ class TransferServiceTest {
         JournalEntry reversal = new JournalEntry("undo", 5L);
         when(journalEntryRepository.findByIdForUpdate(12L)).thenReturn(Optional.of(reversal));
 
-        assertThatThrownBy(() -> transferService.reverse(12L, ReversalRequest.EMPTY))
+        assertThatThrownBy(() -> transferService.reverse(ADMIN, 12L, ReversalRequest.EMPTY))
                 .isInstanceOf(InvalidTransferException.class)
                 .hasMessageContaining("itself a reversal");
         verify(ledgerService, never()).post(any(), any(), any());
@@ -159,7 +163,7 @@ class TransferServiceTest {
         when(journalEntryRepository.findByIdForUpdate(12L)).thenReturn(Optional.of(originalTransfer()));
         when(journalEntryRepository.existsByReversesEntryId(anyLong())).thenReturn(true);
 
-        assertThatThrownBy(() -> transferService.reverse(12L, ReversalRequest.EMPTY))
+        assertThatThrownBy(() -> transferService.reverse(ADMIN, 12L, ReversalRequest.EMPTY))
                 .isInstanceOf(TransferAlreadyReversedException.class);
         verify(ledgerService, never()).post(any(), any(), any());
         verify(outboxService, never()).record(any(), any(), any());

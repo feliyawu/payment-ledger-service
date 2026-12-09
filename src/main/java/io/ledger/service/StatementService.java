@@ -7,6 +7,7 @@ import io.ledger.dto.BalanceResponse;
 import io.ledger.dto.StatementResponse;
 import io.ledger.exception.NotFoundException;
 import io.ledger.model.Account;
+import io.ledger.model.Caller;
 import io.ledger.repository.AccountRepository;
 import io.ledger.repository.StatementRepository;
 import io.ledger.repository.StatementRepository.StatementRow;
@@ -21,10 +22,21 @@ public class StatementService {
 
     private final AccountRepository accountRepository;
     private final StatementRepository statementRepository;
+    private final LedgerService ledgerService;
+    private final AccessPolicy accessPolicy;
 
-    public StatementService(AccountRepository accountRepository, StatementRepository statementRepository) {
+    public StatementService(AccountRepository accountRepository, StatementRepository statementRepository,
+                            LedgerService ledgerService, AccessPolicy accessPolicy) {
         this.accountRepository = accountRepository;
         this.statementRepository = statementRepository;
+        this.ledgerService = ledgerService;
+        this.accessPolicy = accessPolicy;
+    }
+
+    /** Current balance (may come from the Redis cache, ADR 0011), for the owner or an admin. */
+    public BalanceResponse currentBalance(Caller caller, long accountId) {
+        accessPolicy.requireCanRead(caller, accountId);
+        return ledgerService.balanceOf(accountId);
     }
 
     /**
@@ -32,7 +44,8 @@ public class StatementService {
      *
      * @param cursor {@code null} for the first page, else the {@code nextCursor} of the previous page
      */
-    public StatementResponse statement(long accountId, int limit, String cursor) {
+    public StatementResponse statement(Caller caller, long accountId, int limit, String cursor) {
+        accessPolicy.requireCanRead(caller, accountId);
         Account account = account(accountId);
         long beforeLineId = cursor == null ? Long.MAX_VALUE : StatementCursor.decode(cursor);
 
@@ -50,7 +63,8 @@ public class StatementService {
     }
 
     /** The balance at {@code asOf}: balance_after of the newest line up to then, or 0 before the first line. */
-    public BalanceResponse balanceAsOf(long accountId, Instant asOf) {
+    public BalanceResponse balanceAsOf(Caller caller, long accountId, Instant asOf) {
+        accessPolicy.requireCanRead(caller, accountId);
         Account account = account(accountId);
         long balance = statementRepository.balanceAsOf(accountId, asOf).orElse(0L);
         return new BalanceResponse(account.getId(), account.getCurrency(), balance);

@@ -37,6 +37,10 @@ public class Account {
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
+    /** The API client that owns this account (ADR 0020); null = created before auth, admin only. */
+    @Column(name = "owner_client_id", updatable = false)
+    private Long ownerClientId;
+
     /** Cached SUM of this account's ledger lines, in minor units. */
     @Column(nullable = false)
     private long balance;
@@ -45,8 +49,9 @@ public class Account {
         // for JPA
     }
 
-    public Account(String name, AccountType type, String currency) {
+    public Account(String name, AccountType type, String currency, Long ownerClientId) {
         this.name = Objects.requireNonNull(name, "name");
+        this.ownerClientId = ownerClientId;
         this.type = Objects.requireNonNull(type, "type");
         this.currency = Objects.requireNonNull(currency, "currency");
         this.createdAt = Instant.now();
@@ -70,6 +75,10 @@ public class Account {
 
     public Instant getCreatedAt() {
         return createdAt;
+    }
+
+    public Long getOwnerClientId() {
+        return ownerClientId;
     }
 
     public long getBalance() {

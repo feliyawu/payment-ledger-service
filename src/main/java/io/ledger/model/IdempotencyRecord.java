@@ -1,10 +1,12 @@
 package io.ledger.model;
 
+import java.io.Serializable;
 import java.time.Instant;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
+import jakarta.persistence.IdClass;
 import jakarta.persistence.Table;
 
 import org.hibernate.annotations.JdbcTypeCode;
@@ -16,7 +18,16 @@ import org.hibernate.type.SqlTypes;
  */
 @Entity
 @Table(name = "idempotency_keys")
+@IdClass(IdempotencyRecord.Key.class)
 public class IdempotencyRecord {
+
+    /** Primary key: keys are scoped per API client (ADR 0020). */
+    public record Key(long clientId, String key) implements Serializable {
+    }
+
+    @Id
+    @Column(name = "client_id")
+    private long clientId;
 
     @Id
     @Column(name = "idempotency_key", length = 255)
@@ -42,6 +53,10 @@ public class IdempotencyRecord {
         // for JPA
     }
 
+    public long getClientId() {
+        return clientId;
+    }
+
     public String getKey() {
         return key;
     }
@@ -57,7 +72,7 @@ public class IdempotencyRecord {
     /** Stores the response of the first request so duplicates can replay it. */
     public void complete(IdempotentResponse response) {
         this.responseStatus = response.status();
-        this.responseBody = response.body();
+        this.responseBody = response.storedBody();
         this.responseLocation = response.location();
     }
 

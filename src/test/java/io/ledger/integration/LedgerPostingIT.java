@@ -1,5 +1,6 @@
 package io.ledger.integration;
 
+import static io.ledger.TestCallers.ADMIN;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -76,7 +77,7 @@ class LedgerPostingIT {
     }
 
     private long createAccount(AccountType type) {
-        return accountService.create(new CreateAccountRequest("test", type, "IDR")).id();
+        return accountService.create(ADMIN, new CreateAccountRequest("test", type, "IDR")).id();
     }
 
     private long balance(long accountId) {

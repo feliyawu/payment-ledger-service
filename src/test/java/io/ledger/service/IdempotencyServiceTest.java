@@ -26,7 +26,9 @@ import org.mockito.junit.jupiter.MockitoExtension;
 @ExtendWith(MockitoExtension.class)
 class IdempotencyServiceTest {
 
+    private static final long CLIENT = 7L;
     private static final String KEY = "key-1";
+    private static final IdempotencyRecord.Key ID = new IdempotencyRecord.Key(CLIENT, KEY);
     private static final String HASH = "a".repeat(64);
     private static final IdempotentResponse FRESH = IdempotentResponse.fresh(201, "{\"id\":1}", null);
 
@@ -45,10 +47,10 @@ class IdempotencyServiceTest {
     @Test
     void newKeyRunsActionOnceAndStoresResponse() {
         IdempotencyRecord record = mock(IdempotencyRecord.class);
-        when(repository.insertIfAbsent(KEY, HASH)).thenReturn(1);
-        when(repository.findById(KEY)).thenReturn(Optional.of(record));
+        when(repository.insertIfAbsent(CLIENT, KEY, HASH)).thenReturn(1);
+        when(repository.findById(ID)).thenReturn(Optional.of(record));
 
-        IdempotentResponse response = service.execute(KEY, HASH, action);
+        IdempotentResponse response = service.execute(CLIENT, KEY, HASH, action);
 
         assertThat(response).isEqualTo(FRESH);
         assertThat(actionRuns).hasValue(1);
@@ -59,12 +61,12 @@ class IdempotencyServiceTest {
     void knownKeyWithSameHashReplaysWithoutRunningAction() {
         IdempotencyRecord record = mock(IdempotencyRecord.class);
         IdempotentResponse stored = new IdempotentResponse(201, "{\"id\":1}", null, true);
-        when(repository.insertIfAbsent(KEY, HASH)).thenReturn(0);
-        when(repository.findById(KEY)).thenReturn(Optional.of(record));
+        when(repository.insertIfAbsent(CLIENT, KEY, HASH)).thenReturn(0);
+        when(repository.findById(ID)).thenReturn(Optional.of(record));
         when(record.getRequestHash()).thenReturn(HASH);
         when(record.toReplay()).thenReturn(stored);
 
-        IdempotentResponse response = service.execute(KEY, HASH, action);
+        IdempotentResponse response = service.execute(CLIENT, KEY, HASH, action);
 
         assertThat(response).isEqualTo(stored);
         assertThat(actionRuns).hasValue(0);
@@ -74,11 +76,11 @@ class IdempotencyServiceTest {
     @Test
     void knownKeyWithDifferentHashIsConflict() {
         IdempotencyRecord record = mock(IdempotencyRecord.class);
-        when(repository.insertIfAbsent(KEY, HASH)).thenReturn(0);
-        when(repository.findById(KEY)).thenReturn(Optional.of(record));
+        when(repository.insertIfAbsent(CLIENT, KEY, HASH)).thenReturn(0);
+        when(repository.findById(ID)).thenReturn(Optional.of(record));
         when(record.getRequestHash()).thenReturn("b".repeat(64));
 
-        assertThatThrownBy(() -> service.execute(KEY, HASH, action))
+        assertThatThrownBy(() -> service.execute(CLIENT, KEY, HASH, action))
                 .isInstanceOf(IdempotencyKeyConflictException.class);
         assertThat(actionRuns).hasValue(0);
         verify(record, never()).complete(any());
@@ -88,10 +90,10 @@ class IdempotencyServiceTest {
     void keyDeletedByCleanupMidRequestIsClaimedAgainAndRuns() {
         IdempotencyRecord record = mock(IdempotencyRecord.class);
         // 1st INSERT: key exists. SELECT: gone (cleanup job deleted it). 2nd INSERT: claimed.
-        when(repository.insertIfAbsent(KEY, HASH)).thenReturn(0, 1);
-        when(repository.findById(KEY)).thenReturn(Optional.empty()).thenReturn(Optional.of(record));
+        when(repository.insertIfAbsent(CLIENT, KEY, HASH)).thenReturn(0, 1);
+        when(repository.findById(ID)).thenReturn(Optional.empty()).thenReturn(Optional.of(record));
 
-        IdempotentResponse response = service.execute(KEY, HASH, action);
+        IdempotentResponse response = service.execute(CLIENT, KEY, HASH, action);
 
         assertThat(response).isEqualTo(FRESH);
         assertThat(actionRuns).hasValue(1);
@@ -103,12 +105,12 @@ class IdempotencyServiceTest {
         IdempotencyRecord record = mock(IdempotencyRecord.class);
         IdempotentResponse stored = new IdempotentResponse(201, "{\"id\":1}", null, true);
         // Deleted between our INSERT and SELECT, then another request claimed and committed it.
-        when(repository.insertIfAbsent(KEY, HASH)).thenReturn(0, 0);
-        when(repository.findById(KEY)).thenReturn(Optional.empty()).thenReturn(Optional.of(record));
+        when(repository.insertIfAbsent(CLIENT, KEY, HASH)).thenReturn(0, 0);
+        when(repository.findById(ID)).thenReturn(Optional.empty()).thenReturn(Optional.of(record));
         when(record.getRequestHash()).thenReturn(HASH);
         when(record.toReplay()).thenReturn(stored);
 
-        IdempotentResponse response = service.execute(KEY, HASH, action);
+        IdempotentResponse response = service.execute(CLIENT, KEY, HASH, action);
 
         assertThat(response).isEqualTo(stored);
         assertThat(actionRuns).hasValue(0);
@@ -117,14 +119,14 @@ class IdempotencyServiceTest {
     @Test
     void failingActionPropagatesAndStoresNothing() {
         IdempotencyRecord record = mock(IdempotencyRecord.class);
-        when(repository.insertIfAbsent(KEY, HASH)).thenReturn(1);
+        when(repository.insertIfAbsent(CLIENT, KEY, HASH)).thenReturn(1);
         // lenient: storing nothing may mean never loading the record either
-        org.mockito.Mockito.lenient().when(repository.findById(KEY)).thenReturn(Optional.of(record));
+        org.mockito.Mockito.lenient().when(repository.findById(ID)).thenReturn(Optional.of(record));
         Supplier<IdempotentResponse> failing = () -> {
             throw new IllegalStateException("boom");
         };
 
-        assertThatThrownBy(() -> service.execute(KEY, HASH, failing)).hasMessage("boom");
+        assertThatThrownBy(() -> service.execute(CLIENT, KEY, HASH, failing)).hasMessage("boom");
         verify(record, never()).complete(any());
     }
 }

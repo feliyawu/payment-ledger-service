@@ -1,5 +1,6 @@
 package io.ledger.integration;
 
+import static io.ledger.TestCallers.ADMIN;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.Map;
@@ -28,7 +29,7 @@ record TransferTestSupport(TestRestTemplate rest, AccountService accounts, Ledge
     private static final ObjectMapper JSON = new ObjectMapper();
 
     long createAccount(AccountType type, String currency) {
-        return accounts.create(new CreateAccountRequest("test", type, currency)).id();
+        return accounts.create(ADMIN, new CreateAccountRequest("test", type, currency)).id();
     }
 
     /** Creates a CUSTOMER account holding {@code amount}, funded from a fresh SYSTEM account. */

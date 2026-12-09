@@ -1,5 +1,6 @@
 package io.ledger.service;
 
+import static io.ledger.TestCallers.ADMIN;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -35,8 +36,8 @@ class AccountServiceTest {
     void createSavesAccountWithRequestedFields() {
         when(accountRepository.save(any(Account.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
-        AccountResponse response = accountService.create(
-                new CreateAccountRequest("Alice wallet", AccountType.CUSTOMER, "IDR"));
+        AccountResponse response = accountService.create(ADMIN,
+new CreateAccountRequest("Alice wallet", AccountType.CUSTOMER, "IDR"));
 
         ArgumentCaptor<Account> saved = ArgumentCaptor.forClass(Account.class);
         verify(accountRepository).save(saved.capture());
@@ -50,7 +51,7 @@ class AccountServiceTest {
     void getUnknownAccountThrowsNotFound() {
         when(accountRepository.findById(99L)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> accountService.get(99L))
+        assertThatThrownBy(() -> accountService.get(ADMIN, 99L))
                 .isInstanceOf(NotFoundException.class)
                 .hasMessage("Account 99 not found");
     }
