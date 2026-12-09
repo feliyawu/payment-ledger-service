@@ -43,6 +43,6 @@ Options for when to record the key:
 - A duplicate waits while the first request runs. Fine for short transactions; it would not be for
   long ones (see option 3).
 - Keys are scoped globally, not per client: there is no authentication yet. Revisit when there is.
-- Keys never expire. A cleanup job (e.g. delete rows older than 24 h) is future work.
+- ~~Keys never expire.~~ Superseded by ADR 0016: keys are deleted after a 24 h retention window.
 - Write endpoints return pre-serialized JSON (`ResponseEntity<String>`); `@ApiResponse` keeps the
   response schema in Swagger.
