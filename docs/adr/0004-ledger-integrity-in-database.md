@@ -29,3 +29,10 @@ Enforce both rules again in PostgreSQL (migration `V3__create_ledger.sql`):
 - Test data cannot be cleaned with DELETE/TRUNCATE; tests create fresh accounts instead.
 - A superuser can still drop the triggers. That is an operational control (permissions, audit),
   out of scope here.
+
+## Later changes
+
+- ADR 0018 added `ledger_lines.balance_after`. Its migration (V11) backfills existing rows with the
+  one and only UPDATE ever run on ledger lines. It disables the append-only trigger for that single
+  statement and re-enables it in the same migration transaction, so no other session ever sees the
+  table unprotected.
