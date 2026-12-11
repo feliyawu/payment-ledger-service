@@ -39,6 +39,11 @@ gcloud services enable run.googleapis.com sqladmin.googleapis.com artifactregist
    gcloud sql users create ledger --instance=$INSTANCE_NAME --password="$(openssl rand -base64 24)"
    ```
    Store that password in Secret Manager as `ledger-db-password`. Flyway creates the schema on first start.
+   Also store the bootstrap admin API key (at least 32 characters, ADR 0020) as `ledger-admin-api-key`:
+   ```bash
+   openssl rand -base64 32 | tr -d '\n' | gcloud secrets create ledger-admin-api-key --data-file=-
+   ```
+   Without it the service starts, but no client exists, so every API call returns 401.
 3. **Runtime identity**: service account `ledger-runtime` with roles `cloudsql.client` and
    `secretmanager.secretAccessor`.
 4. **Redis**: `gcloud redis instances create ledger-redis --region=$REGION --size=1` plus a
@@ -49,7 +54,10 @@ gcloud services enable run.googleapis.com sqladmin.googleapis.com artifactregist
 6. **Deploy**: replace the placeholders in `service.yaml`, then
    `gcloud run services replace deploy/cloudrun/service.yaml --region $REGION`.
 7. **Reconciliation**: create a Cloud Scheduler job that sends `POST /reconciliations` nightly with
-   a unique `Idempotency-Key` header (e.g. the date).
+   a unique `Idempotency-Key` header (e.g. the date) and an `X-API-Key` header. The endpoint is
+   ADMIN-only, so first create a separate ADMIN client for the scheduler with `POST /admin/clients`
+   (`{"name":"scheduler","role":"ADMIN"}`). Its key can then be replaced without touching the
+   bootstrap key.
 
 ## Why these choices
 

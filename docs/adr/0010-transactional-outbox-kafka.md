@@ -39,3 +39,11 @@ to explain at this scale.
 - Consumers must be idempotent (dedupe on `eventId`).
 - Published rows accumulate; a cleanup job (delete rows published more than N days ago) is future work.
 - A new `config` package holds infrastructure beans (Kafka topic), next to the layers of ADR 0007.
+
+## Later changes
+
+- More event types use the same outbox: `TransferReversed` (ADR 0015) and `HoldAuthorized`,
+  `HoldCaptured`, `HoldVoided`, `HoldExpired` (ADR 0019). Events keep the source account as the
+  Kafka key, so one account's events stay in order.
+- The first consumer exists: account notifications, idempotent through a `processed_events` table
+  (ADR 0017).
