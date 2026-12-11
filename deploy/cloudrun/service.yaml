@@ -46,6 +46,12 @@ spec:
                 secretKeyRef:
                   name: ledger-db-password
                   key: latest
+            # Bootstrap ADMIN client (ADR 0020). Without it the app starts, but every API call is 401.
+            - name: LEDGER_ADMIN_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: ledger-admin-api-key
+                  key: latest
             - name: REDIS_HOST
               value: REDIS_HOST_IP
             - name: KAFKA_BOOTSTRAP_SERVERS
