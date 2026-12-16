@@ -58,6 +58,9 @@ management:
       # Histogram buckets so Prometheus can compute p95/p99 latency per endpoint.
       percentiles-histogram:
         http.server.requests: true
+      # Exact bucket at the latency SLO threshold (docs/slo.md); the default buckets jump 268 -> 358 ms.
+      slo:
+        http.server.requests: 300ms
   tracing:
     sampling:
       # 0 = no spans exported (trace ids still appear in logs). Set to 1.0 with a collector running.
