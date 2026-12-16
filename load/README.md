@@ -9,6 +9,7 @@ only speed.
 | `spread` | Normal traffic across 50 accounts | p95 < 300 ms |
 | `hotAccount` | Every transfer from one account: row-lock contention (ADR 0005) | p95 < 1 s |
 | `replays` | Same `Idempotency-Key` twice: second is a replay (ADR 0008) | all checks pass |
+| `retryStorm` (optional) | `STORM_SIZE` copies of one request at once, like a client retrying a timeout in a burst | every copy 201, one original, one journal entry |
 | teardown | `POST /reconciliations` must report 0 mismatches (ADR 0009) | hard fail |
 
 Any response other than 201 or 422 counts as `unexpected_responses` and fails the run.
@@ -26,8 +27,10 @@ docker run --rm -i -e BASE_URL=http://host.docker.internal:8080 -e API_KEY=$LEDG
 ```
 
 Options: `API_KEY` (required, an ADMIN key, ADR 0020), `BASE_URL` (default `http://localhost:8080`), `CUSTOMERS` (default 50),
-`DURATION` per scenario (default `1m`), `HOT_RATE` transfers/s out of the hot account (default `20`).
-Example: `k6 run -e DURATION=30s -e HOT_RATE=200 load/transfers.js`.
+`DURATION` per scenario (default `1m`), `HOT_RATE` transfers/s out of the hot account (default `20`),
+`STORM_RATE` retry-storm bursts/s (default `0` = off) and `STORM_SIZE` copies per burst (default `10`).
+Example: `k6 run -e DURATION=30s -e HOT_RATE=200 load/transfers.js`, or
+`k6 run -e STORM_RATE=10 -e STORM_SIZE=50 load/transfers.js` for a retry storm.
 
 To see p99 in the summary, add `--summary-trend-stats="med,p(95),p(99),max"`.
 
@@ -71,3 +74,44 @@ What the numbers show:
 These are local numbers: trust the pattern, not the absolute values. A real capacity number needs
 the load generator on a separate machine and the database on its own host. If one account needs
 more throughput than its row lock allows, the usual fix is to split it into sub-accounts.
+
+## Results: retry storm (2026-12-16)
+
+Same laptop and setup as above (`HOT_RATE` 20). The retry storm sends bursts of identical
+requests, all with one `Idempotency-Key`, at the same moment. The first copy claims the key
+(`INSERT ... ON CONFLICT`); every other copy **waits on that claim, holding a database
+connection**, until the first commits, then replays its response (ADR 0008). The pool has 10
+connections. Latency of the `spread` scenario, i.e. ordinary users who are not retrying, in ms:
+
+| Storm | Duplicate requests/s | DB connections: max active / max waiting | p50 | p95 | p99 | max |
+|---|---|---|---|---|---|---|
+| off | 0 | 3 / 0 | 5.6 | 9.6 | 11.9 | 22 |
+| 5 bursts/s × 20 copies | 100 | 3 / 0 | 5.0 | 10.6 | 17.7 | 29 |
+| 10 bursts/s × 50 copies | 500 | **10 / 15** | 4.2 | 13.5 | **107.5** | 292 |
+
+Connection counts were sampled from `/actuator/prometheus` about five times a second; Prometheus
+itself scrapes every 15 s and misses bursts this short.
+
+- **Correctness held.** In all 900 bursts every copy got 201, exactly one was the original and
+  the rest were replays, and all copies carried the same journal entry: money moved once.
+  Reconciliation found 0 mismatches.
+- **Ordinary users paid for it.** With 50-copy bursts the pool ran out (10 of 10 busy, 15
+  requests waiting for a connection) and the p99 of users who were not retrying rose 9× (12 →
+  108 ms). Their median did not move: the damage is in the tail, during each burst.
+- **Burstiness, not volume, is the problem.** 500 duplicates/s × ~5 ms each is only ~2.5
+  connections on average (Little's law). But 50 arrive in the same instant, and 49 of them sit on
+  a connection while they wait.
+
+What would fix it (not implemented):
+
+- Answer a duplicate whose original is **still running** with `409` and `Retry-After` at once,
+  instead of waiting, so it never holds a connection. The client retries and gets the replay.
+- A short `lock_timeout` on the claim, so a waiting copy gives up instead of queueing.
+- Clients that retry with **exponential backoff and jitter** do not create bursts in the first
+  place; that is the root cause of a real retry storm.
+
+Two traps found while running this. k6's `http.batch` sends at most 6 requests per host at once
+by default (`batchPerHost`), which quietly turned each burst into a polite queue; the script now
+raises the limit to `STORM_SIZE`. And in the largest run k6 took about 9 minutes after teardown to
+exit, so the per-second rates in that summary are wrong (latencies and counts are not); this k6
+delay was not investigated further.
