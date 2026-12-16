@@ -1,0 +1,18 @@
+# Loaded by Grafana at startup: no clicking in the UI. Fixed uids so the dashboard can refer to them.
+apiVersion: 1
+
+datasources:
+  - name: Prometheus
+    uid: prometheus
+    type: prometheus
+    access: proxy
+    url: http://prometheus:9090
+    isDefault: true
+    jsonData:
+      timeInterval: 15s   # matches the scrape interval, so $__rate_interval is sized correctly
+
+  - name: Jaeger
+    uid: jaeger
+    type: jaeger
+    access: proxy
+    url: http://jaeger:16686

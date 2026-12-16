@@ -92,5 +92,6 @@ that counts.
   can get their own objective once there is real traffic to set it from.
 - **Notification delivery** to users: the consumer is idempotent and has a dead letter topic
   (ADR 0017); runbook §3 covers it, but there is no objective yet.
-- **Alerting**: these queries are not wired to Prometheus alert rules yet. That is the next step,
-  together with a Grafana dashboard.
+- **Alert delivery**: the alert rules in `observability/alerts.yml` follow these objectives and show
+  in Prometheus and on the Grafana dashboard, but nothing routes them to email or chat
+  (no Alertmanager).

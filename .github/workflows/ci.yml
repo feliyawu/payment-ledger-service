@@ -20,3 +20,26 @@ jobs:
       # Docker is preinstalled on ubuntu-latest, so Testcontainers works out of the box.
       - name: Build and test
         run: ./mvnw -B verify
+
+  # Prometheus config, alert rules and their unit tests (observability/alerts.test.yml), plus a
+  # syntax check of the Grafana dashboard. Same Prometheus version as docker-compose.yml.
+  observability:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Check Prometheus config and alert rules
+        run: >
+          docker run --rm -v "$PWD/observability:/w" -w /w --entrypoint promtool
+          prom/prometheus:v2.55.1 check config prometheus.yml
+
+      - name: Unit-test alert rules
+        run: >
+          docker run --rm -v "$PWD/observability:/w" -w /w --entrypoint promtool
+          prom/prometheus:v2.55.1 test rules alerts.test.yml
+
+      - name: Check Grafana dashboard JSON
+        run: |
+          for f in observability/grafana/dashboards/*.json; do
+            jq -e '.uid and .title and (.panels | length > 0)' "$f" > /dev/null || { echo "invalid: $f"; exit 1; }
+          done

@@ -8,6 +8,10 @@ Commands assume the local Docker Compose stack (container names `ledger-app`, `l
 metrics are the same. Every log line carries `[traceId-spanId]`: grep one trace id to see a whole
 request.
 
+Start with the Grafana dashboard "Payment Ledger" (`docker compose --profile observability up -d`,
+then http://localhost:3000): the top row shows the objectives and how many alerts are firing.
+Each alert in `observability/alerts.yml` links to the section below that handles it.
+
 ```bash
 # Shortcuts used below
 metrics() { curl -s localhost:8080/actuator/prometheus | grep -E "$1"; }

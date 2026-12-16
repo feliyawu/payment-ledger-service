@@ -1,0 +1,10 @@
+# Loads every dashboard JSON in /var/lib/grafana/dashboards (observability/grafana/dashboards in git).
+apiVersion: 1
+
+providers:
+  - name: payment-ledger
+    folder: Payment Ledger
+    type: file
+    allowUiUpdates: false   # the JSON in git is the source of truth; edit it there
+    options:
+      path: /var/lib/grafana/dashboards
