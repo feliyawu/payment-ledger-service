@@ -46,6 +46,7 @@ class ObservabilityIT {
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(response.getBody())
                 .contains("http_server_requests_seconds_bucket")          // latency histogram (p95/p99)
+                .contains("le=\"0.3\"")                                    // exact bucket for the 300 ms SLO
                 .contains("ledger_outbox_pending")
                 .contains("ledger_idempotency_replays_total{application=\"payment-ledger-service\",endpoint=\"POST /accounts\"}");
     }
