@@ -90,8 +90,10 @@ docker compose up -d postgres kafka redis
 
 More options:
 
-- **Prometheus + Jaeger:** `TRACING_SAMPLING_PROBABILITY=1.0 docker compose --profile observability up -d --build`,
-  then http://localhost:9090 (metrics) and http://localhost:16686 (traces). See [ADR 0012](docs/adr/0012-observability.md).
+- **Prometheus, Grafana, Jaeger:** `TRACING_SAMPLING_PROBABILITY=1.0 docker compose --profile observability up -d --build`,
+  then http://localhost:3000 (Grafana dashboard "Payment Ledger"), http://localhost:9090 (metrics, and
+  alerts under `/alerts`) and http://localhost:16686 (traces). Port 3000 taken? Set `GRAFANA_PORT=3001`.
+  See [ADR 0012](docs/adr/0012-observability.md), [SLOs](docs/slo.md) and [runbook](docs/runbook.md).
 - **UI:** the Maven build downloads its own Node. Add `-Dskip.installnodenpm -Dskip.npm` to skip it.
   For UI hot reload: `cd ui && npm install && npm run dev`.
 

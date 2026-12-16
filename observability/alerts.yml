@@ -1,0 +1,83 @@
+# Alert rules for the objectives in docs/slo.md. Each alert links to its runbook section.
+# Shown in Prometheus under Alerts (http://localhost:9090/alerts) and on the Grafana dashboard.
+# No Alertmanager: routing to email or chat needs a real receiver.
+# Validated in CI: promtool check config + promtool test rules (alerts.test.yml).
+
+groups:
+  - name: ledger-correctness
+    rules:
+      - alert: ReconciliationMismatch
+        expr: max(ledger_reconciliation_mismatches) > 0
+        labels:
+          severity: critical
+        annotations:
+          summary: "Reconciliation found {{ $value }} account(s) whose cached balance differs from the ledger"
+          runbook: "docs/runbook.md#1-reconciliation-found-mismatches-objective-3"
+
+      # "0 mismatches" means nothing if reconciliation stopped running. The second condition asks
+      # whether Prometheus has watched this counter for at least 25 hours: a Prometheus started an
+      # hour ago has simply not seen last night's run yet, and must not page anyone for it.
+      - alert: ReconciliationNotRunning
+        expr: |
+          sum(increase(ledger_reconciliation_runs_total[26h])) == 0
+            and on() (time() - min_over_time(timestamp(max(ledger_reconciliation_runs_total))[26h:5m])) > 25 * 3600
+        labels:
+          severity: critical
+        annotations:
+          summary: "No reconciliation run in the last 26 hours"
+          runbook: "docs/runbook.md#1-reconciliation-found-mismatches-objective-3"
+
+  - name: ledger-availability
+    rules:
+      # Burn-rate alert: 14.4x the 0.1% error budget means 2% of a 30-day budget gone in one hour.
+      # Both windows must agree: the 1h window proves it is real, the 5m window that it is still on.
+      - alert: TransferErrorBudgetBurn
+        expr: |
+          (
+            sum(rate(http_server_requests_seconds_count{method="POST", uri="/transfers", status=~"5.."}[1h]))
+              / sum(rate(http_server_requests_seconds_count{method="POST", uri="/transfers"}[1h]))
+          ) > 14.4 * 0.001
+          and
+          (
+            sum(rate(http_server_requests_seconds_count{method="POST", uri="/transfers", status=~"5.."}[5m]))
+              / sum(rate(http_server_requests_seconds_count{method="POST", uri="/transfers"}[5m]))
+          ) > 14.4 * 0.001
+        labels:
+          severity: critical
+        annotations:
+          summary: "Transfers are failing fast enough to spend 2% of the monthly error budget per hour"
+          runbook: "docs/runbook.md#4-5xx-errors-rise-or-requests-time-out-objective-1"
+
+      - alert: TransferLatencySlow
+        expr: |
+          (
+            sum(rate(http_server_requests_seconds_bucket{method="POST", uri="/transfers", le="0.3"}[10m]))
+              / sum(rate(http_server_requests_seconds_count{method="POST", uri="/transfers"}[10m]))
+          ) < 0.99
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Fewer than 99% of transfers answered within 300 ms for 10 minutes"
+          runbook: "docs/runbook.md#5-latency-rises-on-one-account-hot-account"
+
+  - name: ledger-events
+    rules:
+      # The backlog may rise under load; never reaching zero for a whole minute means Kafka is down
+      # or too slow. Transfers keep working, so this is a warning, not critical.
+      - alert: OutboxNotDraining
+        expr: min_over_time(ledger_outbox_pending[1m]) > 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Outbox has had unpublished events for over 5 minutes ({{ $value }} pending)"
+          runbook: "docs/runbook.md#2-outbox-backlog-does-not-drain-objective-4"
+
+      - alert: EventsDeadLettered
+        expr: increase(ledger_notifications_dead_lettered_total[1h]) > 5
+        labels:
+          severity: warning
+        annotations:
+          summary: "More than 5 events sent to the dead letter topic in the last hour"
+          runbook: "docs/runbook.md#3-messages-in-the-dead-letter-topic"

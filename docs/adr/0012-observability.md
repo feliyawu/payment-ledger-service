@@ -36,3 +36,20 @@ through the database, Redis and Kafka.
 - A trace for a transfer ends at the outbox insert; the Kafka publish is a separate trace started
   by the poller. Linking them would mean storing the `traceparent` in the outbox row (future work).
 - No dashboards or alert rules are committed yet; the table above is the starting point.
+
+## Later changes
+
+- **SLOs and runbook** (`docs/slo.md`, `docs/runbook.md`): four objectives built on these metrics.
+  An exact 300 ms histogram bucket (`management.metrics.distribution.slo`) makes the latency
+  objective a count instead of an estimate between buckets.
+- **Alert rules** (`observability/alerts.yml`), one per objective plus dead letters, each linking to
+  its runbook section. Errors use a burn-rate alert (14.4× the budget over 1 h and 5 min) instead of
+  a fixed threshold, so a short blip does not page but a real outage does within minutes. No
+  Alertmanager: firing alerts show in Prometheus and on the dashboard.
+- **Alert unit tests** (`observability/alerts.test.yml`) run in CI with `promtool test rules`,
+  together with `promtool check config` and a JSON check of the dashboards. Writing them caught a
+  false positive: `ReconciliationNotRunning` fired on a freshly started Prometheus that had not seen
+  last night's run, so it now also requires 25 hours of history.
+- **Grafana** in the `observability` profile, with its datasources and the "Payment Ledger"
+  dashboard provisioned from `observability/grafana`. Dashboards live in git as JSON: reviewable and
+  identical on every machine, at the cost of verbose files. Edits in the UI are not saved back.

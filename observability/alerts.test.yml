@@ -1,0 +1,149 @@
+# Unit tests for alerts.yml: feed made-up metric series, check which alerts fire.
+# Run: docker run --rm -v "$PWD/observability:/w" -w /w --entrypoint promtool prom/prometheus:v2.55.1 test rules alerts.test.yml
+
+rule_files:
+  - alerts.yml
+
+evaluation_interval: 1m
+
+tests:
+  # Reconciliation: 0 mismatches is quiet, 2 mismatches fires at once.
+  - interval: 1m
+    input_series:
+      - series: 'ledger_reconciliation_mismatches{application="payment-ledger-service"}'
+        values: '0 0 2 2'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: ReconciliationMismatch
+        exp_alerts: []
+      - eval_time: 3m
+        alertname: ReconciliationMismatch
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+            exp_annotations:
+              summary: "Reconciliation found 2 account(s) whose cached balance differs from the ledger"
+              runbook: "docs/runbook.md#1-reconciliation-found-mismatches-objective-3"
+
+  # Reconciliation stopped: 27 hours of history with no run fires; one run a day does not.
+  - interval: 1h
+    input_series:
+      - series: 'ledger_reconciliation_runs_total{application="payment-ledger-service"}'
+        values: '0x30'
+    alert_rule_test:
+      - eval_time: 27h
+        alertname: ReconciliationNotRunning
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+            exp_annotations:
+              summary: "No reconciliation run in the last 26 hours"
+              runbook: "docs/runbook.md#1-reconciliation-found-mismatches-objective-3"
+  - interval: 1h
+    input_series:
+      - series: 'ledger_reconciliation_runs_total{application="payment-ledger-service"}'
+        values: '0x20 1x10'
+    alert_rule_test:
+      - eval_time: 27h
+        alertname: ReconciliationNotRunning
+        exp_alerts: []
+  # A Prometheus that has only 2 hours of data does not fire: it may simply not have seen the
+  # last run (this happened on a freshly started local stack).
+  - interval: 1h
+    input_series:
+      - series: 'ledger_reconciliation_runs_total{application="payment-ledger-service"}'
+        values: '_x25 6x5'
+    alert_rule_test:
+      - eval_time: 27h
+        alertname: ReconciliationNotRunning
+        exp_alerts: []
+
+  # Error budget burn: ~4.8% of transfers fail (above 1.44%) -> fires; no failures -> quiet.
+  - interval: 1m
+    input_series:
+      - series: 'http_server_requests_seconds_count{method="POST", uri="/transfers", status="201"}'
+        values: '0+100x30'
+      - series: 'http_server_requests_seconds_count{method="POST", uri="/transfers", status="500"}'
+        values: '0+5x30'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: TransferErrorBudgetBurn
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+            exp_annotations:
+              summary: "Transfers are failing fast enough to spend 2% of the monthly error budget per hour"
+              runbook: "docs/runbook.md#4-5xx-errors-rise-or-requests-time-out-objective-1"
+  - interval: 1m
+    input_series:
+      - series: 'http_server_requests_seconds_count{method="POST", uri="/transfers", status="201"}'
+        values: '0+100x30'
+      - series: 'http_server_requests_seconds_count{method="POST", uri="/transfers", status="500"}'
+        values: '0x30'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: TransferErrorBudgetBurn
+        exp_alerts: []
+
+  # Latency: only 90% of transfers within 300 ms, for longer than 10 minutes -> fires.
+  - interval: 1m
+    input_series:
+      - series: 'http_server_requests_seconds_bucket{method="POST", uri="/transfers", status="201", le="0.3"}'
+        values: '0+90x30'
+      - series: 'http_server_requests_seconds_count{method="POST", uri="/transfers", status="201"}'
+        values: '0+100x30'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: TransferLatencySlow
+        exp_alerts: []
+      - eval_time: 25m
+        alertname: TransferLatencySlow
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: "Fewer than 99% of transfers answered within 300 ms for 10 minutes"
+              runbook: "docs/runbook.md#5-latency-rises-on-one-account-hot-account"
+
+  # Outbox stuck at 5 pending -> fires after 5 minutes. A backlog that keeps reaching 0 -> quiet.
+  - interval: 30s
+    input_series:
+      - series: 'ledger_outbox_pending{application="payment-ledger-service"}'
+        values: '5x30'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: OutboxNotDraining
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: OutboxNotDraining
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              application: payment-ledger-service
+            exp_annotations:
+              summary: "Outbox has had unpublished events for over 5 minutes (5 pending)"
+              runbook: "docs/runbook.md#2-outbox-backlog-does-not-drain-objective-4"
+  - interval: 30s
+    input_series:
+      - series: 'ledger_outbox_pending{application="payment-ledger-service"}'
+        values: '5 0 5 0 5 0 5 0 5 0 5 0 5 0 5 0 5 0 5 0 5 0 5 0 5 0'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: OutboxNotDraining
+        exp_alerts: []
+
+  # Dead letters: 10 in an hour -> fires.
+  - interval: 5m
+    input_series:
+      - series: 'ledger_notifications_dead_lettered_total{application="payment-ledger-service"}'
+        values: '0 0 0 2 4 6 8 10 10 10 10 10 10'
+    alert_rule_test:
+      - eval_time: 55m
+        alertname: EventsDeadLettered
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              application: payment-ledger-service
+            exp_annotations:
+              summary: "More than 5 events sent to the dead letter topic in the last hour"
+              runbook: "docs/runbook.md#3-messages-in-the-dead-letter-topic"
