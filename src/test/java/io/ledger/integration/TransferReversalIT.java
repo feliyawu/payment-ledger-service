@@ -63,16 +63,16 @@ class TransferReversalIT {
 
     @Test
     void reversalRestoresBalancesAndKeepsTheOriginalEntry() {
-        long feli = support.fundedCustomer(10_000);
-        long giolie = support.createAccount(AccountType.CUSTOMER, "IDR");
-        long entry = TransferTestSupport.journalEntryId(support.transfer(feli, giolie, 2_000));
+        long alice = support.fundedCustomer(10_000);
+        long bob = support.createAccount(AccountType.CUSTOMER, "IDR");
+        long entry = TransferTestSupport.journalEntryId(support.transfer(alice, bob, 2_000));
 
         ResponseEntity<String> response = support.reverse(entry, UUID.randomUUID().toString());
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
         assertThat(response.getBody()).contains("\"reversesEntryId\":" + entry);
-        assertThat(support.consistentBalance(feli)).isEqualTo(10_000);
-        assertThat(support.consistentBalance(giolie)).isZero();
+        assertThat(support.consistentBalance(alice)).isEqualTo(10_000);
+        assertThat(support.consistentBalance(bob)).isZero();
 
         // Append-only: the original is still there, the reversal is a separate entry.
         long reversal = TransferTestSupport.journalEntryId(response);
@@ -84,22 +84,22 @@ class TransferReversalIT {
 
     @Test
     void reversalWritesOutboxEventKeyedByOriginalSource() {
-        long feli = support.fundedCustomer(1_000);
-        long giolie = support.createAccount(AccountType.CUSTOMER, "IDR");
-        long entry = TransferTestSupport.journalEntryId(support.transfer(feli, giolie, 300));
+        long alice = support.fundedCustomer(1_000);
+        long bob = support.createAccount(AccountType.CUSTOMER, "IDR");
+        long entry = TransferTestSupport.journalEntryId(support.transfer(alice, bob, 300));
 
         support.reverse(entry, UUID.randomUUID().toString());
 
         assertThat(jdbc.queryForObject(
                 "select count(*) from outbox_events where event_type = 'TransferReversed' and aggregate_id = ?",
-                Integer.class, String.valueOf(feli))).isEqualTo(1);
+                Integer.class, String.valueOf(alice))).isEqualTo(1);
     }
 
     @Test
     void sameKeyReplaysWithoutMovingMoneyAgain() {
-        long feli = support.fundedCustomer(1_000);
-        long giolie = support.createAccount(AccountType.CUSTOMER, "IDR");
-        long entry = TransferTestSupport.journalEntryId(support.transfer(feli, giolie, 400));
+        long alice = support.fundedCustomer(1_000);
+        long bob = support.createAccount(AccountType.CUSTOMER, "IDR");
+        long entry = TransferTestSupport.journalEntryId(support.transfer(alice, bob, 400));
         String key = UUID.randomUUID().toString();
 
         ResponseEntity<String> first = support.reverse(entry, key);
@@ -108,30 +108,30 @@ class TransferReversalIT {
         assertThat(second.getStatusCode()).isEqualTo(HttpStatus.CREATED);
         assertThat(second.getHeaders().getFirst("Idempotent-Replayed")).isEqualTo("true");
         assertThat(second.getBody()).isEqualTo(first.getBody());
-        assertThat(support.consistentBalance(feli)).isEqualTo(1_000);
+        assertThat(support.consistentBalance(alice)).isEqualTo(1_000);
     }
 
     @Test
     void secondReversalWithADifferentKeyIs409() {
-        long feli = support.fundedCustomer(1_000);
-        long giolie = support.fundedCustomer(1_000);
-        long entry = TransferTestSupport.journalEntryId(support.transfer(feli, giolie, 400));
+        long alice = support.fundedCustomer(1_000);
+        long bob = support.fundedCustomer(1_000);
+        long entry = TransferTestSupport.journalEntryId(support.transfer(alice, bob, 400));
 
         assertThat(support.reverse(entry, UUID.randomUUID().toString()).getStatusCode()).isEqualTo(HttpStatus.CREATED);
         ResponseEntity<String> again = support.reverse(entry, UUID.randomUUID().toString());
 
         assertThat(again.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
         assertThat(again.getHeaders().getContentType()).isEqualTo(MediaType.APPLICATION_PROBLEM_JSON);
-        assertThat(support.consistentBalance(feli)).isEqualTo(1_000);
-        assertThat(support.consistentBalance(giolie)).isEqualTo(1_000);
+        assertThat(support.consistentBalance(alice)).isEqualTo(1_000);
+        assertThat(support.consistentBalance(bob)).isEqualTo(1_000);
     }
 
     @Test
     void sameKeyOnADifferentTransferIs409() {
-        long feli = support.fundedCustomer(1_000);
-        long giolie = support.createAccount(AccountType.CUSTOMER, "IDR");
-        long first = TransferTestSupport.journalEntryId(support.transfer(feli, giolie, 100));
-        long second = TransferTestSupport.journalEntryId(support.transfer(feli, giolie, 100));
+        long alice = support.fundedCustomer(1_000);
+        long bob = support.createAccount(AccountType.CUSTOMER, "IDR");
+        long first = TransferTestSupport.journalEntryId(support.transfer(alice, bob, 100));
+        long second = TransferTestSupport.journalEntryId(support.transfer(alice, bob, 100));
         String key = UUID.randomUUID().toString();
 
         assertThat(support.reverse(first, key).getStatusCode()).isEqualTo(HttpStatus.CREATED);
@@ -141,9 +141,9 @@ class TransferReversalIT {
 
     @Test
     void replayMetricIsLabelledWithTheRouteTemplateNotTheEntryId() {
-        long feli = support.fundedCustomer(1_000);
-        long giolie = support.createAccount(AccountType.CUSTOMER, "IDR");
-        long entry = TransferTestSupport.journalEntryId(support.transfer(feli, giolie, 100));
+        long alice = support.fundedCustomer(1_000);
+        long bob = support.createAccount(AccountType.CUSTOMER, "IDR");
+        long entry = TransferTestSupport.journalEntryId(support.transfer(alice, bob, 100));
         String key = UUID.randomUUID().toString();
 
         support.reverse(entry, key);
@@ -160,9 +160,9 @@ class TransferReversalIT {
 
     @Test
     void reversingAReversalIs422() {
-        long feli = support.fundedCustomer(1_000);
-        long giolie = support.createAccount(AccountType.CUSTOMER, "IDR");
-        long entry = TransferTestSupport.journalEntryId(support.transfer(feli, giolie, 100));
+        long alice = support.fundedCustomer(1_000);
+        long bob = support.createAccount(AccountType.CUSTOMER, "IDR");
+        long entry = TransferTestSupport.journalEntryId(support.transfer(alice, bob, 100));
         long reversal = TransferTestSupport.journalEntryId(support.reverse(entry, UUID.randomUUID().toString()));
 
         ResponseEntity<String> response = support.reverse(reversal, UUID.randomUUID().toString());
@@ -173,18 +173,18 @@ class TransferReversalIT {
 
     @Test
     void reversalIs422WhenReceiverAlreadySpentTheMoney() {
-        long feli = support.fundedCustomer(1_000);
-        long giolie = support.createAccount(AccountType.CUSTOMER, "IDR");
+        long alice = support.fundedCustomer(1_000);
+        long bob = support.createAccount(AccountType.CUSTOMER, "IDR");
         long other = support.createAccount(AccountType.CUSTOMER, "IDR");
-        long entry = TransferTestSupport.journalEntryId(support.transfer(feli, giolie, 500));
-        support.transfer(giolie, other, 300);
+        long entry = TransferTestSupport.journalEntryId(support.transfer(alice, bob, 500));
+        support.transfer(bob, other, 300);
 
         ResponseEntity<String> response = support.reverse(entry, UUID.randomUUID().toString());
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY);
         assertThat(response.getBody()).contains("Insufficient funds");
-        assertThat(support.consistentBalance(feli)).isEqualTo(500);
-        assertThat(support.consistentBalance(giolie)).isEqualTo(200);
+        assertThat(support.consistentBalance(alice)).isEqualTo(500);
+        assertThat(support.consistentBalance(bob)).isEqualTo(200);
     }
 
     @Test
@@ -203,9 +203,9 @@ class TransferReversalIT {
 
     @Test
     void databaseRejectsASecondReversalEvenIfJavaIsBypassed() {
-        long feli = support.fundedCustomer(1_000);
-        long giolie = support.createAccount(AccountType.CUSTOMER, "IDR");
-        long entry = TransferTestSupport.journalEntryId(support.transfer(feli, giolie, 100));
+        long alice = support.fundedCustomer(1_000);
+        long bob = support.createAccount(AccountType.CUSTOMER, "IDR");
+        long entry = TransferTestSupport.journalEntryId(support.transfer(alice, bob, 100));
         support.reverse(entry, UUID.randomUUID().toString());
 
         assertThatThrownBy(() -> jdbc.update(
@@ -215,9 +215,9 @@ class TransferReversalIT {
 
     @Test
     void parallelReversalsOfOneTransferSucceedExactlyOnce() throws Exception {
-        long feli = support.fundedCustomer(10_000);
-        long giolie = support.createAccount(AccountType.CUSTOMER, "IDR");
-        long entry = TransferTestSupport.journalEntryId(support.transfer(feli, giolie, 2_000));
+        long alice = support.fundedCustomer(10_000);
+        long bob = support.createAccount(AccountType.CUSTOMER, "IDR");
+        long entry = TransferTestSupport.journalEntryId(support.transfer(alice, bob, 2_000));
 
         // 20 different keys = 20 "different" requests that all want to refund the same transfer.
         int requests = 20;
@@ -248,8 +248,8 @@ class TransferReversalIT {
             executor.shutdownNow();
         }
 
-        assertThat(support.consistentBalance(feli)).isEqualTo(10_000);
-        assertThat(support.consistentBalance(giolie)).isZero();
+        assertThat(support.consistentBalance(alice)).isEqualTo(10_000);
+        assertThat(support.consistentBalance(bob)).isZero();
         assertThat(jdbc.queryForObject("select count(*) from journal_entries where reverses_entry_id = ?",
                 Integer.class, entry)).isEqualTo(1);
     }
