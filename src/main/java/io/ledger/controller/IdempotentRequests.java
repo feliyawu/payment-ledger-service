@@ -21,6 +21,9 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Component;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
+import org.springframework.web.servlet.HandlerMapping;
 
 /**
  * HTTP side of idempotency, shared by all write endpoints: fingerprints the request, turns the
@@ -44,8 +47,9 @@ public class IdempotentRequests {
 
     /**
      * @param caller    the authenticated client; keys are scoped per client (ADR 0020)
-     * @param endpoint  e.g. {@code "POST /transfers"}; part of the fingerprint, so one key cannot
-     *                  be reused across endpoints
+     * @param endpoint  e.g. {@code "POST /transfers"} or {@code "POST /transfers/42/reversal"}; part
+     *                  of the fingerprint, so one key cannot be reused across endpoints or across
+     *                  the resources in the path (reversing entry 42 is not reversing entry 43)
      * @param request   the validated request body
      * @param status    status of a successful first response
      * @param action    the real work; runs at most once per key
@@ -84,9 +88,25 @@ public class IdempotentRequests {
         if (response.replayed()) {
             builder.header(REPLAYED_HEADER, "true");
             // Many replays = clients retrying a lot (timeouts?). Worth watching per endpoint.
-            meterRegistry.counter("ledger.idempotency.replays", "endpoint", endpoint).increment();
+            meterRegistry.counter("ledger.idempotency.replays", "endpoint", metricEndpoint(endpoint)).increment();
         }
         return builder.body(response.body());
+    }
+
+    /**
+     * The endpoint as a metric label: the route template ({@code POST /transfers/{entryId}/reversal}),
+     * never the concrete path. A label with ids in it would create a new time series for every
+     * refund or capture, and Prometheus slows down as series pile up. The fingerprint above keeps
+     * the concrete path on purpose.
+     */
+    private static String metricEndpoint(String endpoint) {
+        if (RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attributes) {
+            Object pattern = attributes.getRequest().getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE);
+            if (pattern != null) {
+                return attributes.getRequest().getMethod() + " " + pattern;
+            }
+        }
+        return endpoint;   // outside an HTTP request (unit tests): fall back to what the caller passed
     }
 
     private String toJson(Object value) {

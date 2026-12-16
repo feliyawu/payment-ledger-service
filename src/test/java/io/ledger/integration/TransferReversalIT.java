@@ -18,6 +18,8 @@ import io.ledger.TestcontainersConfiguration;
 import io.ledger.model.AccountType;
 import io.ledger.service.AccountService;
 import io.ledger.service.LedgerService;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -48,6 +50,9 @@ class TransferReversalIT {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    private MeterRegistry meterRegistry;
 
     private TransferTestSupport support;
 
@@ -132,6 +137,25 @@ class TransferReversalIT {
         assertThat(support.reverse(first, key).getStatusCode()).isEqualTo(HttpStatus.CREATED);
         // The entry id is part of the fingerprint: this must not replay the reversal of "first".
         assertThat(support.reverse(second, key).getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+    }
+
+    @Test
+    void replayMetricIsLabelledWithTheRouteTemplateNotTheEntryId() {
+        long feli = support.fundedCustomer(1_000);
+        long giolie = support.createAccount(AccountType.CUSTOMER, "IDR");
+        long entry = TransferTestSupport.journalEntryId(support.transfer(feli, giolie, 100));
+        String key = UUID.randomUUID().toString();
+
+        support.reverse(entry, key);
+        support.reverse(entry, key);   // replay
+
+        assertThat(meterRegistry.find("ledger.idempotency.replays")
+                .tag("endpoint", "POST /transfers/{entryId}/reversal").counter())
+                .isNotNull()
+                .extracting(Counter::count).isNotEqualTo(0.0);
+        // One series per route, not per entry: no label may contain an id.
+        assertThat(meterRegistry.find("ledger.idempotency.replays").counters())
+                .allSatisfy(c -> assertThat(c.getId().getTag("endpoint")).doesNotContainPattern("\\d"));
     }
 
     @Test
