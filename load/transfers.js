@@ -14,6 +14,9 @@ import { uuidv4 } from 'https://jslib.k6.io/k6-utils/1.4.0/index.js';
 const BASE_URL = __ENV.BASE_URL || 'http://localhost:8080';
 const CUSTOMERS = Number(__ENV.CUSTOMERS || 50);
 const DURATION = __ENV.DURATION || '1m';
+// Transfers per second out of the hot account. Raise it (e.g. 100, 200) to find where the row
+// lock starts to queue: p99 grows much faster than p50 once requests wait for each other.
+const HOT_RATE = Number(__ENV.HOT_RATE || 20);
 // An ADMIN key (ADR 0020): setup creates SYSTEM accounts and teardown runs a reconciliation.
 const API_KEY = __ENV.API_KEY || fail('Set API_KEY, e.g. -e API_KEY=$LEDGER_ADMIN_API_KEY');
 
@@ -31,8 +34,10 @@ export const options = {
     hotAccount: {
       executor: 'constant-arrival-rate',
       exec: 'hotAccountTransfers',
-      rate: 20, timeUnit: '1s', duration: DURATION,
-      preAllocatedVUs: 10, maxVUs: 50,
+      rate: HOT_RATE, timeUnit: '1s', duration: DURATION,
+      // Enough VUs to keep the rate when requests queue; otherwise k6 drops iterations
+      // (dropped_iterations) and the queueing would not show in the latencies.
+      preAllocatedVUs: 10, maxVUs: Math.max(50, HOT_RATE),
     },
     replays: {
       executor: 'constant-arrival-rate',
