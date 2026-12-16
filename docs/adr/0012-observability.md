@@ -53,3 +53,8 @@ through the database, Redis and Kafka.
 - **Grafana** in the `observability` profile, with its datasources and the "Payment Ledger"
   dashboard provisioned from `observability/grafana`. Dashboards live in git as JSON: reviewable and
   identical on every machine, at the cost of verbose files. Edits in the UI are not saved back.
+- **Replay metric labels use the route template.** `ledger_idempotency_replays_total{endpoint}`
+  used the concrete path, so every refund or capture (`POST /transfers/42/reversal`) created a new
+  time series. The label now comes from Spring's matched pattern (`POST /transfers/{entryId}/reversal`).
+  The idempotency fingerprint keeps the concrete path on purpose: one key must not replay the
+  reversal of entry 42 for a request about entry 43.
