@@ -17,6 +17,8 @@ import io.ledger.service.AccountService;
 import io.ledger.service.LedgerService;
 import io.ledger.service.OutboxPublisher;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import org.apache.kafka.clients.consumer.Consumer;
@@ -120,13 +122,27 @@ class OutboxKafkaIT {
         List<ConsumerRecord<String, String>> matches = new ArrayList<>();
         await().atMost(Duration.ofSeconds(30)).until(() -> {
             for (ConsumerRecord<String, String> record : consumer.poll(Duration.ofMillis(500))) {
-                if (objectMapper.readTree(record.value()).get("journalEntryId").asLong() == journalEntryId) {
+                if (journalEntryIdOf(record) == journalEntryId) {
                     matches.add(record);
                 }
             }
             return !matches.isEmpty();
         });
         return matches.get(0);
+    }
+
+    /**
+     * The topic is shared with other tests in the same Kafka container, and NotificationConsumerIT
+     * deliberately sends broken messages to it. Treat anything that is not a transfer event as "not ours"
+     * instead of failing, so the result does not depend on test order.
+     */
+    private long journalEntryIdOf(ConsumerRecord<String, String> record) {
+        try {
+            JsonNode id = objectMapper.readTree(record.value()).get("journalEntryId");
+            return id != null && id.canConvertToLong() ? id.asLong() : -1;
+        } catch (JsonProcessingException notJson) {
+            return -1;
+        }
     }
 
     private static String header(ConsumerRecord<String, String> record, String name) {
