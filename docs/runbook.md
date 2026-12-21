@@ -115,11 +115,12 @@ The `kafka_dlt-exception-message` header says why it failed.
 **Act.**
 - Database down: restore it first; the app reconnects on its own.
 - One query holding locks for long: `SELECT pg_cancel_backend(<pid>);` and find where it came from.
-- **Retry storm**: `ledger_idempotency_replays_total` jumps together with `hikaricp_connections_pending`.
-  Clients are retrying the same request in bursts, and each waiting copy holds a connection until
-  the original commits (see "Results: retry storm" in `load/README.md`). Money is safe; latency for
-  everyone else is not. Ask the client to back off with jitter; if one client causes it,
-  deactivate its key until it does.
+- **Retry storm**: many `409` responses on `/transfers` with title "Idempotent request in progress",
+  plus a rise in `ledger_idempotency_replays_total`. Clients are retrying the same request in bursts.
+  Since ADR 0021 the copies are turned away at once and no longer hold connections, so latency for
+  other users should stay normal (see "Results: retry storm" in `load/README.md`). If
+  `hikaricp_connections_pending` still rises, look for another cause. Ask the client to honour
+  `Retry-After` and back off with jitter; if one client ignores it, deactivate its key until it does.
 - After a deploy: roll back to the previous revision, then investigate.
 
 **Escalate** when the error budget burns fast: more than 2% of it in one hour.

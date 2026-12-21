@@ -29,7 +29,7 @@ Prometheus + OpenTelemetry · k6 · Docker Compose · GitHub Actions · React (d
 |---|---|---|
 | **Double-entry, enforced by the database** | Every journal entry sums to zero, and ledger lines are append-only. PostgreSQL triggers reject unbalanced, updated or deleted lines, whatever the client does. | [ADR 0003](docs/adr/0003-ledger-line-amount-model.md), [0004](docs/adr/0004-ledger-integrity-in-database.md) |
 | **Safe concurrency** | Pessimistic row locks (`SELECT ... FOR UPDATE`) taken in ascending account id order, so there are no lost updates and no deadlocks. A test runs 100 parallel transfers from one account and checks that nothing is overspent. | [ADR 0005](docs/adr/0005-pessimistic-locking-in-id-order.md), [`TransferConcurrencyIT`](src/test/java/io/ledger/integration/TransferConcurrencyIT.java) |
-| **Idempotent writes** | Every write needs an `Idempotency-Key`. The key is claimed in the same transaction as the write, so a retry replays the original response and never moves money twice. Keys are scoped per client and expire after 24 h. | [ADR 0008](docs/adr/0008-idempotency-keys.md), [0016](docs/adr/0016-idempotency-key-expiry.md), [`IdempotencyApiIT`](src/test/java/io/ledger/integration/IdempotencyApiIT.java) |
+| **Idempotent writes** | Every write needs an `Idempotency-Key`. The key is claimed in the same transaction as the write, so a retry replays the original response and never moves money twice. A duplicate that arrives while the original is still running gets `409` + `Retry-After` at once instead of holding a database connection. Keys are scoped per client and expire after 24 h. | [ADR 0008](docs/adr/0008-idempotency-keys.md), [0016](docs/adr/0016-idempotency-key-expiry.md), [0021](docs/adr/0021-in-flight-idempotent-duplicates.md), [`IdempotencyApiIT`](src/test/java/io/ledger/integration/IdempotencyApiIT.java) |
 | **Events without dual writes** | A transactional outbox publishes ledger events to Kafka. An idempotent consumer, with a dead-letter topic, builds account notifications exactly once per event. | [ADR 0010](docs/adr/0010-transactional-outbox-kafka.md), [0017](docs/adr/0017-idempotent-kafka-consumer.md) |
 | **Refunds and holds** | Refunds are new reversing entries (at most one per transfer). Holds (authorize → capture / void / expire) move money into a per-payer HOLD account, so balances always show what can be spent. | [ADR 0015](docs/adr/0015-transfer-reversal.md), [0019](docs/adr/0019-holds.md) |
 | **A real bug, caught by tests** | An early version of holds loaded accounts before locking them. Hibernate then returned the stale, already-loaded object even though the row was locked, and parallel transfers overspent. The concurrency test and the reconciliation job caught it. | [ADR 0019](docs/adr/0019-holds.md) ("Lesson from building this") |
@@ -67,6 +67,9 @@ holds) builds a list of posting lines and asks it to post them. Code is organize
 
 All endpoints need an `X-API-Key` header. Every `POST` also needs an `Idempotency-Key` header.
 Errors are RFC 7807 problem details. The full reference is in Swagger UI.
+Same key + same request returns the original response (`Idempotent-Replayed: true`); while the
+original is still running it returns `409` with `Retry-After`, so retry the same request later.
+Same key + a different request returns `409` and must not be retried.
 
 | Endpoint | Purpose |
 |---|---|
@@ -173,6 +176,7 @@ Docker must be running.
 | [0018](docs/adr/0018-account-statement.md) | Stored running balance and cursor pagination |
 | [0019](docs/adr/0019-holds.md) | Holds as movements into a per-payer HOLD account |
 | [0020](docs/adr/0020-api-key-authentication.md) | API keys, account ownership, per-client idempotency |
+| [0021](docs/adr/0021-in-flight-idempotent-duplicates.md) | Duplicates of an in-flight request get 409 + Retry-After, not a wait |
 
 ## Roadmap
 
@@ -197,6 +201,7 @@ All milestones are done. The Cloud Run deployment is prepared but deliberately n
 | 15 | Account statement: running `balance_after`, cursor pagination, `balance?asOf=` |
 | 16 | Holds: authorize → capture (partial) / void, expiry job, per-payer HOLD account |
 | 17 | API key auth: hashed keys, CLIENT/ADMIN, account ownership, per-client idempotency keys |
+| 18 | Retry storms: in-flight duplicates get 409 + `Retry-After` instead of holding a DB connection |
 
 Possible next steps (not planned): API key rotation and deactivation through the API, rate
 limiting per client, JDBC spans in traces.

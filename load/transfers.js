@@ -5,11 +5,11 @@
 //   hotAccount  - every transfer leaves ONE account: worst case for row locks (ADR 0005)
 //   replays     - same Idempotency-Key sent twice: the second must be a replay (ADR 0008)
 //   retryStorm  - optional: STORM_SIZE copies of one request sent at once, like a client that
-//                 timed out and retries in a burst; money must move once (ADR 0008)
+//                 timed out and retries in a burst; money must move once (ADR 0008, ADR 0021)
 //   teardown    - runs a reconciliation and fails the test if any balance drifted (ADR 0009)
 
 import http from 'k6/http';
-import { check, fail } from 'k6';
+import { check, fail, sleep } from 'k6';
 import { Counter } from 'k6/metrics';
 import { uuidv4 } from 'https://jslib.k6.io/k6-utils/1.4.0/index.js';
 
@@ -138,8 +138,10 @@ export function replayedTransfer(data) {
   });
 }
 
-// STORM_SIZE copies of one transfer, same Idempotency-Key, sent in parallel. The first claims the
-// key; the others wait on the claim (each holding a database connection) and then replay it.
+// STORM_SIZE copies of one transfer, same Idempotency-Key, sent in parallel. One copy runs the
+// transfer. A copy that arrives while it is still running gets 409 + Retry-After at once instead of
+// waiting on a database connection (ADR 0021); a copy that arrives after it committed is a replay.
+// Then the client does what Retry-After asks: one more try, which must replay the original.
 export function retryStorm(data) {
   const key = uuidv4();
   const from = data.customers[randomInt(data.customers.length)];
@@ -156,15 +158,26 @@ export function retryStorm(data) {
   };
   const responses = http.batch(Array(STORM_SIZE).fill(request));
 
-  responses.forEach((r) => { if (r.status !== 201) unexpected.add(1); });
+  const inProgress = responses.filter((r) => r.status === 409 && r.headers['Retry-After'] !== undefined);
   const created = responses.filter((r) => r.status === 201);
+  responses.forEach((r) => { if (r.status !== 201 && !inProgress.includes(r)) unexpected.add(1); });
   const originals = created.filter((r) => r.headers['Idempotent-Replayed'] !== 'true');
   const entryIds = new Set(created.map((r) => r.json('journalEntryId')));
   check(responses, {
-    'storm: every copy answered 201': (rs) => created.length === rs.length,
-    'storm: exactly one original, the rest replays': () => originals.length === 1,
+    'storm: every copy answered 201 or 409 in progress': (rs) => created.length + inProgress.length === rs.length,
+    'storm: exactly one original': () => originals.length === 1,
     'storm: money moved once (one journal entry)': () => entryIds.size === 1,
   });
+
+  if (inProgress.length > 0) {
+    sleep(Number(inProgress[0].headers['Retry-After']));
+    const retry = http.post(request.url, request.body, request.params);
+    if (retry.status !== 201) unexpected.add(1);
+    check(retry, {
+      'storm: retry after Retry-After replays the original': (r) => r.status === 201
+        && r.headers['Idempotent-Replayed'] === 'true' && entryIds.has(r.json('journalEntryId')),
+    });
+  }
 }
 
 export function teardown() {

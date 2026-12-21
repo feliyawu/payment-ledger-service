@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import java.util.Optional;
@@ -13,10 +14,12 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 
 import io.ledger.exception.IdempotencyKeyConflictException;
+import io.ledger.exception.IdempotencyRequestInProgressException;
 import io.ledger.model.IdempotencyRecord;
 import io.ledger.model.IdempotentResponse;
 import io.ledger.repository.IdempotencyRecordRepository;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -43,6 +46,11 @@ class IdempotencyServiceTest {
         actionRuns.incrementAndGet();
         return FRESH;
     };
+
+    @BeforeEach
+    void noOtherRequestInFlight() {
+        when(repository.tryLockKey(CLIENT, KEY)).thenReturn(true);
+    }
 
     @Test
     void newKeyRunsActionOnceAndStoresResponse() {
@@ -128,5 +136,16 @@ class IdempotencyServiceTest {
 
         assertThatThrownBy(() -> service.execute(CLIENT, KEY, HASH, failing)).hasMessage("boom");
         verify(record, never()).complete(any());
+    }
+
+    @Test
+    void keyStillRunningElsewhereFailsFastWithoutClaimingOrRunning() {
+        when(repository.tryLockKey(CLIENT, KEY)).thenReturn(false);
+
+        assertThatThrownBy(() -> service.execute(CLIENT, KEY, HASH, action))
+                .isInstanceOf(IdempotencyRequestInProgressException.class);
+        assertThat(actionRuns).hasValue(0);
+        verify(repository).tryLockKey(CLIENT, KEY);
+        verifyNoMoreInteractions(repository);   // no claim, no lookup: nothing that could wait
     }
 }
