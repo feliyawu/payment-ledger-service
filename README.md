@@ -9,6 +9,20 @@ never pay twice, and parallel requests never overspend.
 **Stack:** Java 21 · Spring Boot 3.5 · PostgreSQL 16 + Flyway · Kafka · Redis · Testcontainers ·
 Prometheus + OpenTelemetry · k6 · Docker Compose · GitHub Actions · React (demo UI)
 
+## Screenshots
+
+![Ledger Explorer demo UI](docs/images/ledger-explorer.png)
+
+*Ledger Explorer (the demo UI at `/`): an account with its derived balance, and a transfer answered with HTTP 201.*
+
+![Payment Ledger Grafana dashboard](docs/images/grafana-dashboard.png)
+
+*The provisioned "Payment Ledger" Grafana dashboard during a k6 run: SLOs, transfer rate and p50/p95/p99 latency.*
+
+![k6 load test summary](docs/images/k6-results.png)
+
+*A 30-second k6 run of [load/transfers.js](load/transfers.js): every check and threshold passes, p99 under 15 ms.*
+
 ## Highlights
 
 | Topic | What it does | Read more |
@@ -186,3 +200,7 @@ All milestones are done. The Cloud Run deployment is prepared but deliberately n
 
 Possible next steps (not planned): API key rotation and deactivation through the API, rate
 limiting per client, JDBC spans in traces.
+
+## License
+
+MIT, see [LICENSE](LICENSE).
