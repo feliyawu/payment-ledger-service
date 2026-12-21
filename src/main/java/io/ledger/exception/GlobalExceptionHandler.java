@@ -55,6 +55,15 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return problem;
     }
 
+    @ExceptionHandler(IdempotencyRequestInProgressException.class)
+    ResponseEntity<ProblemDetail> handleIdempotencyInProgress(IdempotencyRequestInProgressException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
+        problem.setTitle("Idempotent request in progress");
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .header(HttpHeaders.RETRY_AFTER, String.valueOf(IdempotencyRequestInProgressException.RETRY_AFTER_SECONDS))
+                .body(problem);
+    }
+
     @ExceptionHandler(TransferAlreadyReversedException.class)
     ProblemDetail handleAlreadyReversed(TransferAlreadyReversedException ex) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());

@@ -13,6 +13,19 @@ import org.springframework.transaction.annotation.Transactional;
 public interface IdempotencyRecordRepository extends JpaRepository<IdempotencyRecord, IdempotencyRecord.Key> {
 
     /**
+     * Tries to take a transaction-scoped PostgreSQL advisory lock for one (client, key) pair without
+     * waiting: true if acquired, false if another transaction holds it. Released automatically at
+     * commit or rollback. See ADR 0021.
+     *
+     * <p>The lock id is a 64-bit hash of "clientId:key". Two different keys can share a hash; the
+     * only effect is a rare 409 "in progress" for a request that could have run, which the client
+     * retries. Requires an active transaction.
+     */
+    @Query(value = "select pg_try_advisory_xact_lock(hashtextextended(cast(:clientId as text) || ':' || :key, 0))",
+            nativeQuery = true)
+    boolean tryLockKey(@Param("clientId") long clientId, @Param("key") String key);
+
+    /**
      * Claims a key. Returns 1 if this transaction inserted the row (first request), 0 if the key
      * already exists.
      *

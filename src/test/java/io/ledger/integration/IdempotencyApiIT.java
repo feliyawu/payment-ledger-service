@@ -2,6 +2,9 @@ package io.ledger.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -12,6 +15,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 
 import io.ledger.TestcontainersConfiguration;
+import io.ledger.exception.IdempotencyRequestInProgressException;
 import io.ledger.model.AccountType;
 import io.ledger.service.AccountService;
 import io.ledger.service.LedgerService;
@@ -27,10 +31,13 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.jdbc.core.JdbcTemplate;
+
+import javax.sql.DataSource;
 
 /**
- * Idempotency through the real HTTP API and PostgreSQL. The concurrency test only means
- * something against a real database: the waiting happens on PostgreSQL's unique index.
+ * Idempotency through the real HTTP API and PostgreSQL. The concurrency tests only mean
+ * something against a real database: the in-flight check is a PostgreSQL advisory lock (ADR 0021).
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @Import(TestcontainersConfiguration.class)
@@ -46,6 +53,12 @@ class IdempotencyApiIT {
 
     @Autowired
     private LedgerService ledgerService;
+
+    @Autowired
+    private DataSource dataSource;
+
+    @Autowired
+    private JdbcTemplate jdbc;
 
     private TransferTestSupport support;
 
@@ -130,7 +143,7 @@ class IdempotencyApiIT {
     }
 
     @Test
-    void parallelDuplicatesTransferExactlyOnce() throws Exception {
+    void parallelDuplicatesTransferExactlyOnceAndNeverWait() throws Exception {
         long alice = support.fundedCustomer(1_000);
         long bob = support.createAccount(AccountType.CUSTOMER, "IDR");
         String key = newKey();
@@ -153,14 +166,65 @@ class IdempotencyApiIT {
                 responses.add(future.get());
             }
 
-            assertThat(responses).allSatisfy(r -> assertThat(r.getStatusCode()).isEqualTo(HttpStatus.CREATED));
-            assertThat(responses).extracting(ResponseEntity::getBody).containsOnly(responses.get(0).getBody());
-            assertThat(responses).filteredOn(r -> !r.getHeaders().containsKey(REPLAYED)).hasSize(1);
+            // Each copy either ran, was replayed after the original committed, or was told the
+            // original is still running. Exactly one copy moved money.
+            assertThat(responses).allSatisfy(r -> assertThat(r.getStatusCode()).isIn(HttpStatus.CREATED, HttpStatus.CONFLICT));
+            assertThat(responses).filteredOn(r -> r.getStatusCode() == HttpStatus.CONFLICT)
+                    .allSatisfy(r -> assertThat(r.getHeaders().getFirst(HttpHeaders.RETRY_AFTER)).isEqualTo("1"));
+            List<ResponseEntity<String>> created = responses.stream()
+                    .filter(r -> r.getStatusCode() == HttpStatus.CREATED).toList();
+            assertThat(created).extracting(ResponseEntity::getBody).containsOnly(created.get(0).getBody());
+            assertThat(created).filteredOn(r -> !r.getHeaders().containsKey(REPLAYED)).hasSize(1);
             assertThat(support.consistentBalance(alice)).isEqualTo(900);
             assertThat(support.consistentBalance(bob)).isEqualTo(100);
+
+            // A client that honours Retry-After gets the original result.
+            ResponseEntity<String> retry = transfer(key, alice, bob, 100);
+            assertThat(retry.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+            assertThat(retry.getHeaders().getFirst(REPLAYED)).isEqualTo("true");
+            assertThat(retry.getBody()).isEqualTo(created.get(0).getBody());
         } finally {
             executor.shutdownNow();
         }
+    }
+
+    @Test
+    void duplicateOfARequestStillRunningGets409RetryAfterAtOnce() throws Exception {
+        long alice = support.fundedCustomer(1_000);
+        long bob = support.createAccount(AccountType.CUSTOMER, "IDR");
+        String key = newKey();
+        long adminClientId = jdbc.queryForObject(
+                "select id from api_clients where key_hash = encode(sha256(convert_to(?, 'UTF8')), 'hex')",
+                Long.class, TestcontainersConfiguration.TEST_ADMIN_KEY);
+
+        // Play "the original request": a transaction that holds this key's lock and has not ended.
+        try (Connection original = dataSource.getConnection()) {
+            original.setAutoCommit(false);
+            try (PreparedStatement lock = original.prepareStatement(
+                    "select pg_advisory_xact_lock(hashtextextended(cast(? as text) || ':' || ?, 0))")) {
+                lock.setLong(1, adminClientId);
+                lock.setString(2, key);
+                lock.execute();
+            }
+
+            long startedAt = System.nanoTime();
+            ResponseEntity<String> duplicate = transfer(key, alice, bob, 100);
+            Duration took = Duration.ofNanos(System.nanoTime() - startedAt);
+
+            assertThat(duplicate.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+            assertThat(duplicate.getHeaders().getFirst(HttpHeaders.RETRY_AFTER))
+                    .isEqualTo(String.valueOf(IdempotencyRequestInProgressException.RETRY_AFTER_SECONDS));
+            assertThat(duplicate.getBody()).contains("Idempotent request in progress");
+            assertThat(took).isLessThan(Duration.ofSeconds(2));   // answered, not queued behind the lock
+            assertThat(support.consistentBalance(alice)).isEqualTo(1_000);
+            original.rollback();   // "the original" ends; its lock is released
+        }
+
+        // Nothing was stored for the key, so the retry runs as a new request.
+        ResponseEntity<String> retry = transfer(key, alice, bob, 100);
+        assertThat(retry.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        assertThat(retry.getHeaders().containsKey(REPLAYED)).isFalse();
+        assertThat(support.consistentBalance(alice)).isEqualTo(900);
     }
 
     private ResponseEntity<String> transfer(String key, long from, long to, long amount) {

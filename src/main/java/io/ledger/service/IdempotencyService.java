@@ -4,6 +4,7 @@ import java.util.Optional;
 import java.util.function.Supplier;
 
 import io.ledger.exception.IdempotencyKeyConflictException;
+import io.ledger.exception.IdempotencyRequestInProgressException;
 import io.ledger.model.IdempotencyRecord;
 import io.ledger.model.IdempotentResponse;
 import io.ledger.repository.IdempotencyRecordRepository;
@@ -38,6 +39,8 @@ public class IdempotencyService {
      *       {@link IdempotencyKeyConflictException}</li>
      *   <li>action throws: let the exception propagate; do not store anything</li>
      *   <li>key deleted by the cleanup job mid-request: treat it as a new key</li>
+     *   <li>same key still running in another transaction: do NOT wait or run the action; throw
+     *       {@link IdempotencyRequestInProgressException}</li>
      * </ul>
      *
      * <p>Tools available: {@link IdempotencyRecordRepository#insertIfAbsent},
@@ -47,8 +50,14 @@ public class IdempotencyService {
     @Transactional
     public IdempotentResponse execute(long clientId, String key, String requestHash, Supplier<IdempotentResponse> action) {
         IdempotencyRecord.Key id = new IdempotencyRecord.Key(clientId, key);
-        // Claim the key BEFORE doing any work. A concurrent duplicate blocks here until this
-        // transaction ends, so the action can never run twice for one key.
+        // A duplicate of a request that is still running must not wait for it: waiting holds a DB
+        // connection, and a retry storm then starves unrelated requests (ADR 0021). The lock is held
+        // until this transaction ends, so whoever holds it is the only in-flight request for this key.
+        if (!repository.tryLockKey(clientId, key)) {
+            throw new IdempotencyRequestInProgressException(key);
+        }
+        // Claim the key BEFORE doing any work. With the lock held no uncommitted claim for this key
+        // can exist, so this never waits, and the action can never run twice for one key.
         if (repository.insertIfAbsent(clientId, key, requestHash) == 1) {
             return runAndStore(id, action);
         }

@@ -9,7 +9,7 @@ only speed.
 | `spread` | Normal traffic across 50 accounts | p95 < 300 ms |
 | `hotAccount` | Every transfer from one account: row-lock contention (ADR 0005) | p95 < 1 s |
 | `replays` | Same `Idempotency-Key` twice: second is a replay (ADR 0008) | all checks pass |
-| `retryStorm` (optional) | `STORM_SIZE` copies of one request at once, like a client retrying a timeout in a burst | every copy 201, one original, one journal entry |
+| `retryStorm` (optional) | `STORM_SIZE` copies of one request at once, like a client retrying a timeout in a burst | every copy 201 or 409 + `Retry-After`, one original, one journal entry; a retry after `Retry-After` replays it |
 | teardown | `POST /reconciliations` must report 0 mismatches (ADR 0009) | hard fail |
 
 Any response other than 201 or 422 counts as `unexpected_responses` and fails the run.
@@ -75,7 +75,7 @@ These are local numbers: trust the pattern, not the absolute values. A real capa
 the load generator on a separate machine and the database on its own host. If one account needs
 more throughput than its row lock allows, the usual fix is to split it into sub-accounts.
 
-## Results: retry storm (2026-12-16)
+## Results: retry storm (2026-12-16, before ADR 0021)
 
 Same laptop and setup as above (`HOT_RATE` 20). The retry storm sends bursts of identical
 requests, all with one `Idempotency-Key`, at the same moment. The first copy claims the key
@@ -102,13 +102,38 @@ itself scrapes every 15 s and misses bursts this short.
   connections on average (Little's law). But 50 arrive in the same instant, and 49 of them sit on
   a connection while they wait.
 
-What would fix it (not implemented):
+What would fix it:
 
 - Answer a duplicate whose original is **still running** with `409` and `Retry-After` at once,
   instead of waiting, so it never holds a connection. The client retries and gets the replay.
-- A short `lock_timeout` on the claim, so a waiting copy gives up instead of queueing.
+  **Done in ADR 0021**, results below.
+- A short `lock_timeout` on the claim, so a waiting copy gives up instead of queueing (rejected in
+  ADR 0021: the copy still holds a connection for the timeout).
 - Clients that retry with **exponential backoff and jitter** do not create bursts in the first
-  place; that is the root cause of a real retry storm.
+  place; that is the root cause of a real retry storm, and stays a client-side rule.
+
+### After ADR 0021 (2026-12-21)
+
+Each request with an `Idempotency-Key` first tries a non-blocking PostgreSQL advisory lock for that
+key. A copy that arrives while the original is still running gets `409` + `Retry-After: 1` at once;
+the script then waits `Retry-After` and retries once, which must replay the original. Same laptop,
+same runs (`DURATION=1m`, `HOT_RATE` 20), pool sampled the same way:
+
+| Storm | DB connections: max active / max waiting | p50 | p95 | p99 | max |
+|---|---|---|---|---|---|
+| off | 5 / 0 | 5.1 | 9.7 | 13.7 | 71 |
+| 5 bursts/s × 20 copies | 4 / 0 | 5.1 | 10.8 | 16.2 | 38 |
+| 10 bursts/s × 50 copies | 8 / **0** | 4.3 | 15.0 | **20.0** | 78 |
+
+- **No request waited for a connection**, even in the 50-copy bursts (before: 15 waiting). The
+  p99 of ordinary users in that run fell from 107.5 to 20 ms, close to the 5×20 storm.
+- **Correctness held**: in every burst exactly one copy was the original and all 201s carried the
+  same journal entry; every retry after `Retry-After` was a replay of it; 0 unexpected responses
+  and reconciliation found 0 mismatches.
+- Across these runs about 61,000 copies were answered 409 and about 5,500 were replays (copies
+  that arrived after the original had committed). A 409 costs one short query, not a wait.
+- The "off" row moved a little between days (p99 11.9 → 13.7 ms): treat differences of a few ms
+  as noise. The 108 → 20 ms change is not.
 
 Two traps found while running this. k6's `http.batch` sends at most 6 requests per host at once
 by default (`batchPerHost`), which quietly turned each burst into a polite queue; the script now
