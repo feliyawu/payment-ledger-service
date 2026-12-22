@@ -69,6 +69,15 @@ management:
     tracing:
       endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4318/v1/traces}
 
+# JDBC spans (datasource-micrometer): one span for taking a connection from the pool and one per
+# query, as children of the HTTP or job span. Result-set spans are too noisy to be useful.
+# Parameter values are never recorded: SQL appears with "?" placeholders, so account ids and amounts
+# do not reach the tracing backend (JdbcTracingIT checks this).
+jdbc:
+  includes: connection, query
+  datasource-proxy:
+    include-parameter-values: false
+
 springdoc:
   swagger-ui:
     path: /swagger-ui.html
