@@ -10,10 +10,12 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
 import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.ExampleObject;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -39,6 +41,10 @@ public class ReconciliationController {
     /** Runs a reconciliation now (the nightly job does the same). Write endpoint, so idempotent. */
     @PostMapping
     @ApiResponse(responseCode = "201", content = @Content(schema = @Schema(implementation = ReconciliationResponse.class)))
+    @ApiResponse(responseCode = "409", description = "Reconciliation already running: only one run at a time.",
+            content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class),
+                    examples = @ExampleObject(name = "reconciliationRunning", summary = "Reconciliation already running: retry when it has finished",
+                            value = "{\"type\":\"about:blank\",\"title\":\"Reconciliation already running\",\"status\":409,\"detail\":\"A reconciliation is already running; try again when it has finished\"}")))
     public ResponseEntity<String> run(
             @AuthenticationPrincipal Caller caller,   // ADMIN only (SecurityConfig)
             @RequestHeader("Idempotency-Key") @NotBlank @Size(max = 255) String idempotencyKey) {
