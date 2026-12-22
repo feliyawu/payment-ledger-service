@@ -12,10 +12,12 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
 import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.ExampleObject;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -53,6 +55,10 @@ public class TransferController {
      */
     @PostMapping("/transfers/{entryId}/reversal")
     @ApiResponse(responseCode = "201", content = @Content(schema = @Schema(implementation = ReversalResponse.class)))
+    @ApiResponse(responseCode = "409", description = "Transfer already reversed: a transfer can be refunded only once.",
+            content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class),
+                    examples = @ExampleObject(name = "transferAlreadyReversed", summary = "Transfer already reversed: do not retry",
+                            value = "{\"type\":\"about:blank\",\"title\":\"Transfer already reversed\",\"status\":409,\"detail\":\"Journal entry 2329 has already been reversed\"}")))
     public ResponseEntity<String> reverse(
             @AuthenticationPrincipal Caller caller,
             @PathVariable long entryId,

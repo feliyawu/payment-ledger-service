@@ -11,10 +11,12 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
 import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.ExampleObject;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -54,6 +56,10 @@ public class HoldController {
     /** Body optional: no body or {@code {}} captures the full amount. */
     @PostMapping("/{id}/capture")
     @ApiResponse(responseCode = "200", content = @Content(schema = @Schema(implementation = HoldResponse.class)))
+    @ApiResponse(responseCode = "409", description = "Hold not active: it was already captured, voided or has expired.",
+            content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class),
+                    examples = @ExampleObject(name = "holdNotActive", summary = "Hold not active: do not retry",
+                            value = "{\"type\":\"about:blank\",\"title\":\"Hold not active\",\"status\":409,\"detail\":\"Hold 12 is VOIDED, not AUTHORIZED\"}")))
     public ResponseEntity<String> capture(
             @AuthenticationPrincipal Caller caller,
             @PathVariable long id,
@@ -66,6 +72,10 @@ public class HoldController {
 
     @PostMapping("/{id}/void")
     @ApiResponse(responseCode = "200", content = @Content(schema = @Schema(implementation = HoldResponse.class)))
+    @ApiResponse(responseCode = "409", description = "Hold not active: it was already captured, voided or has expired.",
+            content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class),
+                    examples = @ExampleObject(name = "holdNotActive", summary = "Hold not active: do not retry",
+                            value = "{\"type\":\"about:blank\",\"title\":\"Hold not active\",\"status\":409,\"detail\":\"Hold 12 is VOIDED, not AUTHORIZED\"}")))
     public ResponseEntity<String> voidHold(
             @AuthenticationPrincipal Caller caller,
             @PathVariable long id,
