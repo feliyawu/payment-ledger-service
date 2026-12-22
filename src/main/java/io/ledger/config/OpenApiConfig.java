@@ -26,8 +26,9 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.http.ProblemDetail;
 
 /**
- * Swagger setup: the API key ("Authorize" button), and the 409 responses that every idempotent
- * write can return (ADR 0008, ADR 0021).
+ * Swagger setup: the API key ("Authorize" button), and the error responses that are the same for
+ * many operations. Errors that only some endpoints return (404, 422, and their own 409s) are
+ * {@code @ApiResponse} annotations on the controllers; this class merges its examples next to them.
  */
 @Configuration(proxyBeanMethods = false)
 public class OpenApiConfig {
@@ -49,23 +50,123 @@ public class OpenApiConfig {
     }
 
     /**
-     * Adds the two idempotency 409s to every operation that takes an {@code Idempotency-Key} header,
-     * so a new write endpoint is documented without anyone remembering to. Runs on the finished
-     * document, after springdoc has built the responses from the annotations, so an endpoint's own
-     * 409 examples (e.g. "Transfer already reversed") are kept and these are added next to them:
-     * OpenAPI allows one 409 entry per operation, with any number of examples.
+     * 400, 401 and 403 can happen on every API operation: bad input, a missing or wrong API key, or
+     * a key that may not call the endpoint or use the account (ADR 0020).
+     */
+    @Bean
+    OpenApiCustomizer commonErrorResponses() {
+        return openApi -> forEachOperation(openApi, (operation, problem) -> {
+            Map<String, Example> badRequest = new LinkedHashMap<>();
+            if (operation.getRequestBody() != null) {
+                badRequest.put("validationFailed", example("Validation failed: fix the fields listed in errors",
+                        problem("Bad Request", 400, "Request validation failed", validationErrorsExample())));
+                badRequest.put("unreadableBody", example("Body is not valid JSON",
+                        problem("Bad Request", 400, "Failed to read request", null)));
+            }
+            if (takesIdempotencyKey(operation)) {
+                badRequest.put("missingHeader", example("A required header is missing",
+                        problem("Bad Request", 400, "Required header 'Idempotency-Key' is not present.", null)));
+            }
+            if (hasPathParameter(operation)) {
+                badRequest.put("badPathValue", example("A path value has the wrong type",
+                        problem("Bad Request", 400, "Failed to convert 'id' with value: 'abc'", null)));
+            }
+            if (badRequest.isEmpty()) {
+                badRequest.put("badRequest", example("The request is malformed",
+                        problem("Bad Request", 400, "Failed to read request", null)));
+            }
+            merge(operation, "400", "Bad request: do not retry unchanged; fix the request.", badRequest, problem);
+
+            Map<String, Example> unauthorized = new LinkedHashMap<>();
+            unauthorized.put("noApiKey", example("No X-API-Key header",
+                    problem("Authentication required", 401, "Send your API key in the X-API-Key header", null)));
+            unauthorized.put("invalidApiKey", example("Unknown or deactivated API key",
+                    problem("Invalid API key", 401, "The X-API-Key header does not match an active client", null)));
+            merge(operation, "401", "Missing or invalid API key.", unauthorized, problem);
+
+            Map<String, Example> forbidden = new LinkedHashMap<>();
+            forbidden.put("notOwner", example("The key's client does not own this account or hold",
+                    problem("Forbidden", 403, "You may not read account 948", null)));
+            forbidden.put("roleRequired", example("The endpoint needs an ADMIN key",
+                    problem("Forbidden", 403, "This API key may not call this endpoint", null)));
+            merge(operation, "403", "This API key may not do this: it does not own the account or hold, "
+                    + "or the endpoint is ADMIN-only.", forbidden, problem);
+        });
+    }
+
+    /**
+     * Adds the two idempotency 409s to every operation that takes an {@code Idempotency-Key} header
+     * (ADR 0008, ADR 0021), so a new write endpoint is documented without anyone remembering to.
      */
     @Bean
     OpenApiCustomizer idempotencyConflictResponses() {
-        return openApi -> {
-            if (openApi.getPaths() == null) {
+        return openApi -> forEachOperation(openApi, (operation, problem) -> {
+            if (!takesIdempotencyKey(operation)) {
                 return;
             }
-            Schema<?> problem = problemDetailSchema(openApi);
-            openApi.getPaths().values().forEach(path -> path.readOperations().stream()
-                    .filter(OpenApiConfig::takesIdempotencyKey)
-                    .forEach(operation -> addIdempotencyConflicts(operation, problem)));
-        };
+            Map<String, Example> examples = new LinkedHashMap<>();
+            examples.put(EXAMPLE_IN_PROGRESS, example(
+                    "Idempotent request in progress: retry the same request after Retry-After",
+                    problem("Idempotent request in progress", 409,
+                            "A request with Idempotency-Key 'k-123' is still being processed; retry the same request later", null))
+                    .description("The original request with this key is still running. Nothing was done for this copy. "
+                            + "Retrying after Retry-After returns the original response with Idempotent-Replayed: true."));
+            examples.put(EXAMPLE_KEY_REUSED, example(
+                    "Idempotency key reused: do NOT retry; use a new key for a new request",
+                    problem("Idempotency key reused", 409,
+                            "Idempotency-Key 'k-123' was already used with a different request", null))
+                    .description("This key was already used for a different request (another endpoint or another body)."));
+            ApiResponse conflict = merge(operation, "409", "Conflict. Check the problem title: \"Idempotent request "
+                    + "in progress\" (retry after Retry-After) or \"Idempotency key reused\" (do not retry).", examples, problem);
+            conflict.addHeaderObject("Retry-After", new Header()
+                    .description("Only on \"Idempotent request in progress\": seconds to wait before retrying the same request.")
+                    .schema(new IntegerSchema().example(IdempotencyRequestInProgressException.RETRY_AFTER_SECONDS)));
+        });
+    }
+
+    private interface OperationCustomization {
+        void apply(Operation operation, Schema<?> problemSchema);
+    }
+
+    /**
+     * Customizers run on the finished document, after springdoc has read the annotations, so the
+     * responses an endpoint declares itself are already there and get merged, not replaced.
+     */
+    private static void forEachOperation(OpenAPI openApi, OperationCustomization customization) {
+        if (openApi.getPaths() == null) {
+            return;
+        }
+        Schema<?> problem = problemDetailSchema(openApi);
+        openApi.getPaths().values().forEach(path -> path.readOperations()
+                .forEach(operation -> customization.apply(operation, problem)));
+    }
+
+    /**
+     * Adds examples to one status code of an operation. OpenAPI allows one entry per status code,
+     * with any number of examples, so an endpoint's own examples are kept after these and its own
+     * description is appended after "Also:".
+     */
+    private static ApiResponse merge(Operation operation, String status, String description,
+                                     Map<String, Example> examples, Schema<?> problem) {
+        if (operation.getResponses() == null) {
+            operation.setResponses(new ApiResponses());
+        }
+        ApiResponse response = operation.getResponses().computeIfAbsent(status, code -> new ApiResponse());
+        String own = response.getDescription();
+        response.setDescription(own == null || own.isBlank() ? description : description + " Also: " + own);
+        if (response.getContent() == null) {
+            response.setContent(new Content());
+        }
+        MediaType media = response.getContent().computeIfAbsent(PROBLEM_JSON, type -> new MediaType());
+        if (media.getSchema() == null) {
+            media.setSchema(problem);
+        }
+        Map<String, Example> merged = new LinkedHashMap<>(examples);
+        if (media.getExamples() != null) {
+            merged.putAll(media.getExamples());
+        }
+        media.setExamples(merged);
+        return response;
     }
 
     private static boolean takesIdempotencyKey(Operation operation) {
@@ -73,59 +174,35 @@ public class OpenApiConfig {
                 .anyMatch(p -> "header".equals(p.getIn()) && IDEMPOTENCY_HEADER.equalsIgnoreCase(p.getName()));
     }
 
-    private static void addIdempotencyConflicts(Operation operation, Schema<?> problem) {
-        if (operation.getResponses() == null) {
-            operation.setResponses(new ApiResponses());
-        }
-        ApiResponse conflict = operation.getResponses().computeIfAbsent("409", code -> new ApiResponse());
-        conflict.setDescription(conflictDescription(conflict.getDescription()));
-        conflict.addHeaderObject("Retry-After", new Header()
-                .description("Only on \"Idempotent request in progress\": seconds to wait before retrying the same request.")
-                .schema(new IntegerSchema().example(IdempotencyRequestInProgressException.RETRY_AFTER_SECONDS)));
-
-        if (conflict.getContent() == null) {
-            conflict.setContent(new Content());
-        }
-        MediaType media = conflict.getContent().computeIfAbsent(PROBLEM_JSON, type -> new MediaType());
-        if (media.getSchema() == null) {
-            media.setSchema(problem);
-        }
-        Map<String, Example> examples = new LinkedHashMap<>();
-        examples.put(EXAMPLE_IN_PROGRESS, new Example()
-                .summary("Idempotent request in progress: retry the same request after Retry-After")
-                .description("The original request with this key is still running. Nothing was done for this copy. "
-                        + "Retrying after Retry-After returns the original response with Idempotent-Replayed: true.")
-                .value(problemExample("Idempotent request in progress",
-                        "A request with Idempotency-Key 'k-123' is still being processed; retry the same request later")));
-        examples.put(EXAMPLE_KEY_REUSED, new Example()
-                .summary("Idempotency key reused: do NOT retry; use a new key for a new request")
-                .description("This key was already used for a different request (another endpoint or another body).")
-                .value(problemExample("Idempotency key reused",
-                        "Idempotency-Key 'k-123' was already used with a different request")));
-        if (media.getExamples() != null) {
-            examples.putAll(media.getExamples());   // keep the endpoint's own 409 examples
-        }
-        media.setExamples(examples);
+    private static boolean hasPathParameter(Operation operation) {
+        return operation.getParameters() != null && operation.getParameters().stream()
+                .anyMatch(p -> "path".equals(p.getIn()));
     }
 
-    private static String conflictDescription(String endpointSpecific) {
-        String idempotency = "Conflict. Check the problem title: \"Idempotent request in progress\" (retry after "
-                + "Retry-After) or \"Idempotency key reused\" (do not retry).";
-        return endpointSpecific == null || endpointSpecific.isBlank()
-                ? idempotency
-                : idempotency + " Also: " + endpointSpecific;
+    private static Map<String, String> validationErrorsExample() {
+        Map<String, String> errors = new LinkedHashMap<>();
+        errors.put("amount", "must be greater than 0");
+        errors.put("toAccountId", "must not be null");
+        return errors;
     }
 
-    private static Map<String, Object> problemExample(String title, String detail) {
+    private static Example example(String summary, Map<String, Object> value) {
+        return new Example().summary(summary).value(value);
+    }
+
+    private static Map<String, Object> problem(String title, int status, String detail, Map<String, String> errors) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("type", "about:blank");
         body.put("title", title);
-        body.put("status", 409);
+        body.put("status", status);
         body.put("detail", detail);
+        if (errors != null) {
+            body.put("errors", errors);
+        }
         return body;
     }
 
-    /** The RFC 7807 body schema, registered once under components so every 409 can refer to it. */
+    /** The RFC 7807 body schema, registered once under components so every error can refer to it. */
     @SuppressWarnings("rawtypes")
     private static Schema<?> problemDetailSchema(OpenAPI openApi) {
         if (openApi.getComponents() == null) {

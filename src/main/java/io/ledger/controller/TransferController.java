@@ -41,6 +41,14 @@ public class TransferController {
     // the response schema visible in Swagger.
     @PostMapping("/transfers")
     @ApiResponse(responseCode = "201", content = @Content(schema = @Schema(implementation = TransferResponse.class)))
+    @ApiResponse(responseCode = "404", description = "Not found: do not retry unchanged.",
+            content = @Content(mediaType = ApiErrorExamples.PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class),
+                    examples = @ExampleObject(name = "accountNotFound", summary = "An account in the request does not exist", value = ApiErrorExamples.ACCOUNT_NOT_FOUND)))
+    @ApiResponse(responseCode = "422", description = "Business rule violated: the request is valid but not allowed now; do not retry unchanged.",
+            content = @Content(mediaType = ApiErrorExamples.PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class),
+                    examples = {
+                            @ExampleObject(name = "insufficientFunds", summary = "The payer's balance is too low", value = ApiErrorExamples.INSUFFICIENT_FUNDS),
+                            @ExampleObject(name = "sameAccount", summary = "From and to are the same account", value = ApiErrorExamples.SAME_ACCOUNT)}))
     public ResponseEntity<String> transfer(
             @AuthenticationPrincipal Caller caller,
             @RequestHeader("Idempotency-Key") @NotBlank @Size(max = 255) String idempotencyKey,
@@ -59,6 +67,14 @@ public class TransferController {
             content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class),
                     examples = @ExampleObject(name = "transferAlreadyReversed", summary = "Transfer already reversed: do not retry",
                             value = "{\"type\":\"about:blank\",\"title\":\"Transfer already reversed\",\"status\":409,\"detail\":\"Journal entry 2329 has already been reversed\"}")))
+    @ApiResponse(responseCode = "404", description = "Not found: do not retry unchanged.",
+            content = @Content(mediaType = ApiErrorExamples.PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class),
+                    examples = @ExampleObject(name = "entryNotFound", summary = "The journal entry does not exist", value = ApiErrorExamples.ENTRY_NOT_FOUND)))
+    @ApiResponse(responseCode = "422", description = "Business rule violated: the request is valid but not allowed now; do not retry unchanged.",
+            content = @Content(mediaType = ApiErrorExamples.PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class),
+                    examples = {
+                            @ExampleObject(name = "insufficientFunds", summary = "The receiver has already spent the money", value = ApiErrorExamples.INSUFFICIENT_FUNDS),
+                            @ExampleObject(name = "reversalOfReversal", summary = "The entry is itself a reversal", value = ApiErrorExamples.REVERSAL_OF_REVERSAL)}))
     public ResponseEntity<String> reverse(
             @AuthenticationPrincipal Caller caller,
             @PathVariable long entryId,

@@ -57,6 +57,10 @@ public class ReconciliationController {
     }
 
     @GetMapping("/{id}")
+    @ApiResponse(responseCode = "200", content = @Content(schema = @Schema(implementation = ReconciliationResponse.class)))
+    @ApiResponse(responseCode = "404", description = "Not found: do not retry unchanged.",
+            content = @Content(mediaType = ApiErrorExamples.PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class),
+                    examples = @ExampleObject(name = "reconciliationNotFound", summary = "The reconciliation run does not exist", value = ApiErrorExamples.RECONCILIATION_NOT_FOUND)))
     public ReconciliationResponse get(@PathVariable long id) {
         return reconciliationService.get(id);
     }
