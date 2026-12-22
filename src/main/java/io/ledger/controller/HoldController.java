@@ -43,6 +43,14 @@ public class HoldController {
 
     @PostMapping
     @ApiResponse(responseCode = "201", content = @Content(schema = @Schema(implementation = HoldResponse.class)))
+    @ApiResponse(responseCode = "404", description = "Not found: do not retry unchanged.",
+            content = @Content(mediaType = ApiErrorExamples.PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class),
+                    examples = @ExampleObject(name = "accountNotFound", summary = "An account in the request does not exist", value = ApiErrorExamples.ACCOUNT_NOT_FOUND)))
+    @ApiResponse(responseCode = "422", description = "Business rule violated: the request is valid but not allowed now; do not retry unchanged.",
+            content = @Content(mediaType = ApiErrorExamples.PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class),
+                    examples = {
+                            @ExampleObject(name = "insufficientFunds", summary = "The payer's balance is too low", value = ApiErrorExamples.INSUFFICIENT_FUNDS),
+                            @ExampleObject(name = "samePayerAndPayee", summary = "Payer and payee are the same account", value = ApiErrorExamples.SAME_PAYER_AND_PAYEE)}))
     public ResponseEntity<String> authorize(
             @AuthenticationPrincipal Caller caller,
             @RequestHeader("Idempotency-Key") @NotBlank @Size(max = 255) String idempotencyKey,
@@ -60,6 +68,12 @@ public class HoldController {
             content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class),
                     examples = @ExampleObject(name = "holdNotActive", summary = "Hold not active: do not retry",
                             value = "{\"type\":\"about:blank\",\"title\":\"Hold not active\",\"status\":409,\"detail\":\"Hold 12 is VOIDED, not AUTHORIZED\"}")))
+    @ApiResponse(responseCode = "404", description = "Not found: do not retry unchanged.",
+            content = @Content(mediaType = ApiErrorExamples.PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class),
+                    examples = @ExampleObject(name = "holdNotFound", summary = "The hold does not exist", value = ApiErrorExamples.HOLD_NOT_FOUND)))
+    @ApiResponse(responseCode = "422", description = "Business rule violated: the request is valid but not allowed now; do not retry unchanged.",
+            content = @Content(mediaType = ApiErrorExamples.PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class),
+                    examples = @ExampleObject(name = "captureTooLarge", summary = "More than the held amount", value = ApiErrorExamples.CAPTURE_TOO_LARGE)))
     public ResponseEntity<String> capture(
             @AuthenticationPrincipal Caller caller,
             @PathVariable long id,
@@ -76,6 +90,9 @@ public class HoldController {
             content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class),
                     examples = @ExampleObject(name = "holdNotActive", summary = "Hold not active: do not retry",
                             value = "{\"type\":\"about:blank\",\"title\":\"Hold not active\",\"status\":409,\"detail\":\"Hold 12 is VOIDED, not AUTHORIZED\"}")))
+    @ApiResponse(responseCode = "404", description = "Not found: do not retry unchanged.",
+            content = @Content(mediaType = ApiErrorExamples.PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class),
+                    examples = @ExampleObject(name = "holdNotFound", summary = "The hold does not exist", value = ApiErrorExamples.HOLD_NOT_FOUND)))
     public ResponseEntity<String> voidHold(
             @AuthenticationPrincipal Caller caller,
             @PathVariable long id,
@@ -85,6 +102,10 @@ public class HoldController {
     }
 
     @GetMapping("/{id}")
+    @ApiResponse(responseCode = "200", content = @Content(schema = @Schema(implementation = HoldResponse.class)))
+    @ApiResponse(responseCode = "404", description = "Not found: do not retry unchanged.",
+            content = @Content(mediaType = ApiErrorExamples.PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class),
+                    examples = @ExampleObject(name = "holdNotFound", summary = "The hold does not exist", value = ApiErrorExamples.HOLD_NOT_FOUND)))
     public HoldResponse get(@AuthenticationPrincipal Caller caller, @PathVariable long id) {
         return holdService.get(caller, id);
     }

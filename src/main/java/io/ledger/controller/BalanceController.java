@@ -11,7 +11,12 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 
 import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.ExampleObject;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 
+import org.springframework.http.ProblemDetail;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -29,6 +34,10 @@ public class BalanceController {
 
     /** Current balance (may be served from the Redis cache), or the balance at {@code asOf}. */
     @GetMapping("/accounts/{id}/balance")
+    @ApiResponse(responseCode = "200", content = @Content(schema = @Schema(implementation = BalanceResponse.class)))
+    @ApiResponse(responseCode = "404", description = "Not found: do not retry unchanged.",
+            content = @Content(mediaType = ApiErrorExamples.PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class),
+                    examples = @ExampleObject(name = "accountNotFound", summary = "The account does not exist", value = ApiErrorExamples.ACCOUNT_NOT_FOUND)))
     public BalanceResponse balance(
             @AuthenticationPrincipal Caller caller,
             @PathVariable long id,
@@ -41,6 +50,13 @@ public class BalanceController {
 
     /** Ledger lines of the account, newest first, each with the balance right after it (ADR 0018). */
     @GetMapping("/accounts/{id}/statement")
+    @ApiResponse(responseCode = "200", content = @Content(schema = @Schema(implementation = StatementResponse.class)))
+    @ApiResponse(responseCode = "404", description = "Not found: do not retry unchanged.",
+            content = @Content(mediaType = ApiErrorExamples.PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class),
+                    examples = @ExampleObject(name = "accountNotFound", summary = "The account does not exist", value = ApiErrorExamples.ACCOUNT_NOT_FOUND)))
+    @ApiResponse(responseCode = "400", description = "The cursor is not one this API returned.",
+            content = @Content(mediaType = ApiErrorExamples.PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class),
+                    examples = @ExampleObject(name = "badCursor", summary = "The cursor was not returned by this API", value = ApiErrorExamples.BAD_CURSOR)))
     public StatementResponse statement(
             @AuthenticationPrincipal Caller caller,
             @PathVariable long id,
