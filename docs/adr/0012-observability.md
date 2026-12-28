@@ -58,3 +58,16 @@ through the database, Redis and Kafka.
   time series. The label now comes from Spring's matched pattern (`POST /transfers/{entryId}/reversal`).
   The idempotency fingerprint keeps the concrete path on purpose: one key must not replay the
   reversal of entry 42 for a request about entry 43.
+- **JDBC spans.** Traces had one span per request or job, so a slow transfer did not say whether
+  the time went into waiting for a pool connection, a lock, or an insert. `datasource-micrometer`
+  (1.5.x for Spring Boot 3.5) wraps the `DataSource` and records a `connection` span (from
+  asking Hikari for a connection until returning it; its `acquired` event marks the end of the pool
+  wait, and `commit` the commit) and a `query` span per statement, as children of the request or job span,
+  through the same Micrometer Observation API as the HTTP spans. Chosen over the OpenTelemetry Java
+  agent, which would also instrument JDBC but adds a `-javaagent` and a second tracing setup next
+  to Micrometer. Result-set spans are off (noise). **SQL parameter values are never recorded**
+  (`include-parameter-values: false`): statements appear with `?`, so account ids and amounts do
+  not reach the tracing backend; `JdbcTracingIT` fails if a parameter attribute or the transferred
+  amount shows up in any span. Sampling is unchanged (0 by default). With sampling 1.0 the outbox
+  poller (every 500 ms) now shows its queries too, which makes Jaeger busier; production sampling
+  is low, so this is accepted for now.

@@ -106,6 +106,11 @@ The `kafka_dlt-exception-message` header says why it failed.
 - Logs: `docker logs ledger-app --since 10m | grep -E "ERROR|Exception"`; take a trace id and grep it.
 - Database connections: `metrics 'hikaricp_connections_(active|pending|max)'`.
   `pending > 0` for long means every connection is busy: slow queries or a lock queue.
+- Traces (when sampling is on): open a slow request in Jaeger. The `connection` span covers the
+  whole time the request held a connection; the **pool wait is the time until its `acquired`
+  event**, so a late `acquired` means the pool was exhausted. A long `query` span on
+  `... for no key update` means it waited for an account lock; otherwise the slow statement is the
+  long `query` span (its SQL is in `jdbc.query[0]`).
 - Long-running queries and lock waits:
   ```sql
   SELECT pid, now() - query_start AS running, wait_event_type, state, left(query, 80)

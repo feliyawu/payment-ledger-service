@@ -34,7 +34,7 @@ Prometheus + OpenTelemetry · k6 · Docker Compose · GitHub Actions · React (d
 | **Refunds and holds** | Refunds are new reversing entries (at most one per transfer). Holds (authorize → capture / void / expire) move money into a per-payer HOLD account, so balances always show what can be spent. | [ADR 0015](docs/adr/0015-transfer-reversal.md), [0019](docs/adr/0019-holds.md) |
 | **A real bug, caught by tests** | An early version of holds loaded accounts before locking them. Hibernate then returned the stale, already-loaded object even though the row was locked, and parallel transfers overspent. The concurrency test and the reconciliation job caught it. | [ADR 0019](docs/adr/0019-holds.md) ("Lesson from building this") |
 | **Statements** | Each ledger line stores the balance after it, computed under the lock. Statements use cursor (keyset) pagination, and `balance?asOf=` returns a past balance with one index lookup. | [ADR 0018](docs/adr/0018-account-statement.md) |
-| **Production habits** | Flyway migrations, integration tests against real PostgreSQL and Kafka, CI, nightly reconciliation, Prometheus metrics, OpenTelemetry traces, k6 load tests with recorded results, SLOs with an error budget, a runbook, and a prepared Cloud Run deployment. | [ADR 0009](docs/adr/0009-parallel-reconciliation.md), [0012](docs/adr/0012-observability.md), [0013](docs/adr/0013-load-testing-and-cloud-run.md), [SLOs](docs/slo.md), [runbook](docs/runbook.md), [k6 results](load/README.md#results-2026-12-16) |
+| **Production habits** | Flyway migrations, integration tests against real PostgreSQL and Kafka, CI, nightly reconciliation, Prometheus metrics, OpenTelemetry traces down to each SQL query, k6 load tests with recorded results, SLOs with an error budget, a runbook, and a prepared Cloud Run deployment. | [ADR 0009](docs/adr/0009-parallel-reconciliation.md), [0012](docs/adr/0012-observability.md), [0013](docs/adr/0013-load-testing-and-cloud-run.md), [SLOs](docs/slo.md), [runbook](docs/runbook.md), [k6 results](load/README.md#results-2026-12-16) |
 
 ## Architecture
 
@@ -192,7 +192,7 @@ All milestones are done. The Cloud Run deployment is prepared but deliberately n
 | 6 | Parallel reconciliation job |
 | 7 | Transactional outbox + Kafka |
 | 8 | Redis balance cache (read-only, evicted after commit) |
-| 9 | Observability: Prometheus, OpenTelemetry |
+| 9 | Observability: Prometheus, OpenTelemetry (later: JDBC connection and query spans) |
 | 10 | k6 load tests + Cloud Run deploy (prepared, not deployed) |
 | 11 | Ledger Explorer: small demo UI (React + Vite), served by Spring Boot |
 | 12 | Transfer reversal: a new reversing entry, at most once per transfer |
@@ -204,7 +204,7 @@ All milestones are done. The Cloud Run deployment is prepared but deliberately n
 | 18 | Retry storms: in-flight duplicates get 409 + `Retry-After` instead of holding a DB connection |
 
 Possible next steps (not planned): API key rotation and deactivation through the API, rate
-limiting per client, JDBC spans in traces.
+limiting per client.
 
 ## License
 
