@@ -1,6 +1,7 @@
 package io.ledger.security;
 
 import java.io.IOException;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
@@ -30,7 +31,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
  * <ul>
  *   <li>No header: continue unauthenticated. Public paths work; protected ones get 401 from the
  *       entry point in {@link SecurityConfig}.</li>
- *   <li>Unknown or deactivated key: 401 right here. A wrong key is never treated as "no key".</li>
+ *   <li>Unknown, expired or deactivated key: 401 right here. A wrong key is never treated as "no key".</li>
  *   <li>Valid key: the {@link Caller} becomes the principal, with authority ROLE_CLIENT or ROLE_ADMIN.</li>
  * </ul>
  */
@@ -59,8 +60,9 @@ public class ApiKeyAuthenticationFilter extends OncePerRequestFilter {
             return;
         }
 
-        // Look up by hash: the plain key is never stored or compared.
-        Optional<ApiClient> client = clients.findByKeyHashAndActiveTrue(ApiKeys.hash(apiKey.strip()));
+        // Look up by hash: the plain key is never stored or compared. A previous key still in its
+        // grace period after a rotation also matches (ADR 0022).
+        Optional<ApiClient> client = clients.findActiveByKey(ApiKeys.hash(apiKey.strip()), Instant.now());
         if (client.isEmpty()) {
             failures.increment();
             ProblemResponses.write(objectMapper, request, response, HttpStatus.UNAUTHORIZED,

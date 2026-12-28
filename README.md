@@ -81,7 +81,8 @@ Same key + a different request returns `409` and must not be retried.
 | `POST /transfers/{entryId}/reversal` | Refund a transfer with a reversing entry |
 | `POST /holds`, `POST /holds/{id}/capture`, `POST /holds/{id}/void`, `GET /holds/{id}` | Reserve money, then take it (fully or partly) or release it |
 | `POST /reconciliations`, `GET /reconciliations/{id}` | Compare cached balances with the ledger (admin) |
-| `POST /admin/clients` | Create an API client and its key (admin) |
+| `POST /admin/clients`, `GET /admin/clients[/{id}]` | Create an API client and its key, or list clients (admin) |
+| `POST /admin/clients/{id}/key-rotation`, `/deactivation`, `/activation` | Rotate a key with a grace period, or lock a client out (admin) |
 
 ## Run locally
 
@@ -116,7 +117,7 @@ More options:
 
 ### API keys
 
-On startup the app creates an ADMIN client from `LEDGER_ADMIN_API_KEY`. Use it to create keys for
+On the first start the app creates an ADMIN client from `LEDGER_ADMIN_API_KEY`. Use it to create keys for
 other clients:
 
 ```bash
@@ -129,6 +130,21 @@ curl -s -X POST http://localhost:8080/admin/clients \
 A CLIENT sees and spends only its own accounts and can create only CUSTOMER accounts. ADMIN can do
 everything, including SYSTEM accounts and reconciliation. Only a SHA-256 hash of each key is
 stored. See [ADR 0020](docs/adr/0020-api-key-authentication.md).
+
+Rotate a key without downtime: the new key works at once, the old one for the grace period
+(default 24 h; `PT0S` revokes it immediately, e.g. after a leak):
+
+```bash
+curl -s -X POST http://localhost:8080/admin/clients/2/key-rotation \
+  -H "X-API-Key: $LEDGER_ADMIN_API_KEY" -H "Idempotency-Key: $(uuidgen)" \
+  -H "Content-Type: application/json" -d '{"previousKeyValidFor":"PT24H"}'
+# -> {..., "previousKeyValidUntil":"...", "apiKey":"lk_..."}   (new key, shown once)
+```
+
+`POST /admin/clients/{id}/deactivation` locks a client out on its next request. The last active
+admin cannot be deactivated. `LEDGER_ADMIN_API_KEY` only creates an admin while none is active
+(first start, or recovery), so rotating the bootstrap key through the API sticks. See
+[ADR 0022](docs/adr/0022-api-key-rotation.md).
 
 ## Tests
 
@@ -177,6 +193,7 @@ Docker must be running.
 | [0019](docs/adr/0019-holds.md) | Holds as movements into a per-payer HOLD account |
 | [0020](docs/adr/0020-api-key-authentication.md) | API keys, account ownership, per-client idempotency |
 | [0021](docs/adr/0021-in-flight-idempotent-duplicates.md) | Duplicates of an in-flight request get 409 + Retry-After, not a wait |
+| [0022](docs/adr/0022-api-key-rotation.md) | API key rotation with a grace period; client deactivation |
 
 ## Roadmap
 
@@ -202,9 +219,9 @@ All milestones are done. The Cloud Run deployment is prepared but deliberately n
 | 16 | Holds: authorize → capture (partial) / void, expiry job, per-payer HOLD account |
 | 17 | API key auth: hashed keys, CLIENT/ADMIN, account ownership, per-client idempotency keys |
 | 18 | Retry storms: in-flight duplicates get 409 + `Retry-After` instead of holding a DB connection |
+| 19 | API key rotation with a grace period, client deactivation, last-admin protection |
 
-Possible next steps (not planned): API key rotation and deactivation through the API, rate
-limiting per client, JDBC spans in traces.
+Possible next steps (not planned): rate limiting per client, JDBC spans in traces.
 
 ## License
 

@@ -29,7 +29,8 @@ class OpenApiDocsIT {
     private static final List<String> IDEMPOTENT_WRITES = List.of(
             "post /accounts", "post /transfers", "post /transfers/{entryId}/reversal",
             "post /holds", "post /holds/{id}/capture", "post /holds/{id}/void",
-            "post /reconciliations", "post /admin/clients");
+            "post /reconciliations", "post /admin/clients", "post /admin/clients/{id}/key-rotation",
+            "post /admin/clients/{id}/deactivation", "post /admin/clients/{id}/activation");
 
     @Autowired
     private TestRestTemplate rest;
@@ -89,7 +90,7 @@ class OpenApiDocsIT {
     @Test
     void everyOperationDocuments400And401And403AsProblemDetails() {
         List<String> all = allOperations();
-        assertThat(all).hasSize(14);
+        assertThat(all).hasSize(19);
         for (String operation : all) {
             for (String status : List.of("400", "401", "403")) {
                 JsonNode content = operation(operation).at("/responses/" + status + "/content/" + escape(OpenApiConfig.PROBLEM_JSON));
@@ -115,9 +116,12 @@ class OpenApiDocsIT {
                 "post /transfers", "post /transfers/{entryId}/reversal",
                 "post /holds", "post /holds/{id}/capture", "post /holds/{id}/void", "get /holds/{id}",
                 "get /accounts/{id}", "get /accounts/{id}/balance", "get /accounts/{id}/statement",
-                "get /accounts/{id}/notifications", "get /reconciliations/{id}");
+                "get /accounts/{id}/notifications", "get /reconciliations/{id}",
+                "get /admin/clients/{id}", "post /admin/clients/{id}/key-rotation",
+                "post /admin/clients/{id}/deactivation", "post /admin/clients/{id}/activation");
         assertThat(operationsWith("422")).containsExactlyInAnyOrder(
-                "post /transfers", "post /transfers/{entryId}/reversal", "post /holds", "post /holds/{id}/capture");
+                "post /transfers", "post /transfers/{entryId}/reversal", "post /holds", "post /holds/{id}/capture",
+                "post /admin/clients/{id}/deactivation");
 
         for (String operation : operationsWith("404")) {
             examples(operation, "404").forEach(example ->
