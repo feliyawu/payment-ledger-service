@@ -226,8 +226,6 @@ All milestones are done. The Cloud Run deployment is prepared but deliberately n
 | 19 | API key rotation with a grace period, client deactivation, last-admin protection |
 | 20 | Rate limiting per client: Redis fixed window, `429` + `Retry-After`, `RateLimit-*` headers |
 
-Possible next steps (not planned): JDBC spans in traces.
-
 ## License
 
 MIT, see [LICENSE](LICENSE).
