@@ -88,11 +88,11 @@ class OpenApiDocsIT {
     }
 
     @Test
-    void everyOperationDocuments400And401And403AsProblemDetails() {
+    void everyOperationDocuments400And401And403And429AsProblemDetails() {
         List<String> all = allOperations();
         assertThat(all).hasSize(19);
         for (String operation : all) {
-            for (String status : List.of("400", "401", "403")) {
+            for (String status : List.of("400", "401", "403", "429")) {
                 JsonNode content = operation(operation).at("/responses/" + status + "/content/" + escape(OpenApiConfig.PROBLEM_JSON));
                 assertThat(content.at("/schema/$ref").asText()).as(operation + " " + status)
                         .isEqualTo("#/components/schemas/ProblemDetail");
