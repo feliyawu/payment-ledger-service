@@ -70,6 +70,9 @@ Errors are RFC 7807 problem details. The full reference is in Swagger UI.
 Same key + same request returns the original response (`Idempotent-Replayed: true`); while the
 original is still running it returns `409` with `Retry-After`, so retry the same request later.
 Same key + a different request returns `409` and must not be retried.
+CLIENT keys are limited to 600 requests per minute (`RATE_LIMIT_PER_MINUTE`); responses carry
+`RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset`, and over the limit you get `429`
+with `Retry-After` ([ADR 0023](docs/adr/0023-rate-limiting-per-client.md)).
 
 | Endpoint | Purpose |
 |---|---|
@@ -194,6 +197,7 @@ Docker must be running.
 | [0020](docs/adr/0020-api-key-authentication.md) | API keys, account ownership, per-client idempotency |
 | [0021](docs/adr/0021-in-flight-idempotent-duplicates.md) | Duplicates of an in-flight request get 409 + Retry-After, not a wait |
 | [0022](docs/adr/0022-api-key-rotation.md) | API key rotation with a grace period; client deactivation |
+| [0023](docs/adr/0023-rate-limiting-per-client.md) | Rate limit per CLIENT key: Redis fixed window, fails open |
 
 ## Roadmap
 
@@ -220,8 +224,9 @@ All milestones are done. The Cloud Run deployment is prepared but deliberately n
 | 17 | API key auth: hashed keys, CLIENT/ADMIN, account ownership, per-client idempotency keys |
 | 18 | Retry storms: in-flight duplicates get 409 + `Retry-After` instead of holding a DB connection |
 | 19 | API key rotation with a grace period, client deactivation, last-admin protection |
+| 20 | Rate limiting per client: Redis fixed window, `429` + `Retry-After`, `RateLimit-*` headers |
 
-Possible next steps (not planned): rate limiting per client, JDBC spans in traces.
+Possible next steps (not planned): JDBC spans in traces.
 
 ## License
 

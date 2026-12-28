@@ -169,3 +169,25 @@ the median.
 | `No bootstrap admin key configured` (warning) | `LEDGER_ADMIN_API_KEY` is empty: the app starts, but with no clients yet every call is 401 | Set it in `.env` (local) or Secret Manager (Cloud Run), restart |
 | Flyway error | A migration failed or was edited after it ran | Never edit an applied migration; add a new one |
 | Connection refused to Postgres / Kafka | Dependency not up | `docker compose ps`; start it, wait for `healthy` |
+
+## 8. A client gets 429 Too Many Requests
+
+**Symptom.** A client reports `429`, or `ledger_rate_limit_rejected_total` rises.
+
+**Check.**
+- `metrics 'ledger_rate_limit'`: rejections, and `ledger_rate_limit_unavailable_total` (Redis was
+  unreachable, so requests were let through without a limit).
+- Which client: the first 429 of each client per minute logs
+  `Client {id} exceeded its rate limit`; the counters in Redis are
+  `docker exec ledger-redis redis-cli --scan --pattern 'ledger:ratelimit:*'` (key =
+  `clientId:minute`).
+- The limit is per CLIENT key per clock minute (default 600, `RATE_LIMIT_PER_MINUTE`). ADMIN keys
+  are never limited (ADR 0023).
+
+**Act.**
+- A retry loop without backoff: ask the client to honour `Retry-After` and `RateLimit-Remaining`.
+  A 429 never ran the request, so retrying with the same `Idempotency-Key` is safe.
+- A leaked or abused key: deactivate the client (section 6).
+- Real traffic above the limit: raise `RATE_LIMIT_PER_MINUTE` and restart. It applies to every
+  client.
+- `unavailable` rising: Redis is down; fix Redis (`docker compose ps`). The ledger keeps working.
