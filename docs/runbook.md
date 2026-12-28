@@ -151,11 +151,13 @@ the median.
 - Many different sources: someone is guessing keys.
 
 **Act.**
-- Rotation: give the client the new key (`POST /admin/clients` creates one; it is shown once).
+- Rotation: the old key works until `previousKeyValidUntil` (`GET /admin/clients/{id}`). If it has
+  expired, give the client its current key again or rotate once more (ADR 0022).
 - Guessing: keys are 256-bit random values and only their SHA-256 hash is stored, so guessing does
   not work; block the source at the edge (Cloud Run ingress / load balancer) if it costs capacity.
-- A leaked key: deactivate that client at once
-  (`UPDATE api_clients SET active = false WHERE id = :clientId;`), then issue a new key.
+- A leaked key: rotate with `{"previousKeyValidFor":"PT0S"}` so the old key stops at once
+  (`POST /admin/clients/{id}/key-rotation`), or `POST /admin/clients/{id}/deactivation` to lock the
+  client out completely.
 
 ## 7. The app does not start, or every call is 401
 
