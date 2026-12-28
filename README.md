@@ -204,7 +204,7 @@ All milestones are done. The Cloud Run deployment is prepared but deliberately n
 | 18 | Retry storms: in-flight duplicates get 409 + `Retry-After` instead of holding a DB connection |
 
 Possible next steps (not planned): API key rotation and deactivation through the API, rate
-limiting per client.
+limiting per client, JDBC spans in traces.
 
 ## License
 
