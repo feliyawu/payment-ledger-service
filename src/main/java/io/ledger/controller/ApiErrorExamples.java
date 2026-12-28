@@ -24,6 +24,7 @@ final class ApiErrorExamples {
     static final String ACCOUNT_NOT_FOUND = START + "Resource not found" + STATUS + 404 + DETAIL + "Account 999 not found" + END;
     static final String HOLD_NOT_FOUND = START + "Resource not found" + STATUS + 404 + DETAIL + "Hold 999 not found" + END;
     static final String ENTRY_NOT_FOUND = START + "Resource not found" + STATUS + 404 + DETAIL + "Journal entry 999 not found" + END;
+    static final String CLIENT_NOT_FOUND = START + "Resource not found" + STATUS + 404 + DETAIL + "API client 999 not found" + END;
     static final String RECONCILIATION_NOT_FOUND = START + "Resource not found" + STATUS + 404 + DETAIL + "Reconciliation 999 not found" + END;
 
     static final String INSUFFICIENT_FUNDS = START + "Business rule violated" + STATUS + 422 + DETAIL + "Insufficient funds in account 950: balance 2500, change -10000" + END;
@@ -32,6 +33,10 @@ final class ApiErrorExamples {
     static final String SAME_PAYER_AND_PAYEE = START + "Business rule violated" + STATUS + 422 + DETAIL + "Payer and payee must be different accounts" + END;
     static final String CAPTURE_TOO_LARGE = START + "Business rule violated" + STATUS + 422 + DETAIL + "Cannot capture 3000, hold 12 is for 2000" + END;
 
+    static final String OWN_CLIENT = START + "Business rule violated" + STATUS + 422 + DETAIL + "You cannot deactivate the client whose key you are using" + END;
+    static final String LAST_ACTIVE_ADMIN = START + "Business rule violated" + STATUS + 422 + DETAIL + "API client 1 is the last active admin" + END;
+
+    static final String GRACE_OUT_OF_RANGE = START + "Invalid request" + STATUS + 400 + DETAIL + "previousKeyValidFor must be between PT0S and PT168H" + END;
     static final String BAD_CURSOR = START + "Invalid request" + STATUS + 400 + DETAIL + "Unknown cursor format" + END;
 
     private ApiErrorExamples() {

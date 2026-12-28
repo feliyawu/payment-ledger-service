@@ -50,8 +50,9 @@ public class OpenApiConfig {
     }
 
     /**
-     * 400, 401 and 403 can happen on every API operation: bad input, a missing or wrong API key, or
-     * a key that may not call the endpoint or use the account (ADR 0020).
+     * 400, 401, 403 and 429 can happen on every API operation: bad input, a missing or wrong API key,
+     * a key that may not call the endpoint or use the account (ADR 0020), or a CLIENT over its rate
+     * limit (ADR 0023).
      */
     @Bean
     OpenApiCustomizer commonErrorResponses() {
@@ -91,6 +92,16 @@ public class OpenApiConfig {
                     problem("Forbidden", 403, "This API key may not call this endpoint", null)));
             merge(operation, "403", "This API key may not do this: it does not own the account or hold, "
                     + "or the endpoint is ADMIN-only.", forbidden, problem);
+
+            Map<String, Example> tooMany = new LinkedHashMap<>();
+            tooMany.put("rateLimited", example("Over the per-minute limit: retry after Retry-After seconds",
+                    problem("Too many requests", 429,
+                            "Rate limit of 600 requests per minute exceeded; retry after 17 seconds", null)));
+            ApiResponse limited = merge(operation, "429", "Rate limit exceeded (CLIENT keys only, ADR 0023). "
+                    + "Nothing was done; retry the same request after Retry-After.", tooMany, problem);
+            limited.addHeaderObject("Retry-After", new Header()
+                    .description("Seconds until the current rate-limit window ends.")
+                    .schema(new IntegerSchema().example(17)));
         });
     }
 

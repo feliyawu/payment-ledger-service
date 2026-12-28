@@ -1,11 +1,13 @@
 package io.ledger.security;
 
 import io.ledger.repository.ApiClientRepository;
+import io.ledger.repository.RateLimitCounter;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import io.micrometer.core.instrument.MeterRegistry;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -25,7 +27,10 @@ public class SecurityConfig {
 
     @Bean
     SecurityFilterChain apiSecurity(HttpSecurity http, ApiClientRepository clients, ObjectMapper objectMapper,
-                                    MeterRegistry meterRegistry) throws Exception {
+                                    MeterRegistry meterRegistry, RateLimitCounter rateLimitCounter,
+                                    @Value("${ledger.rate-limit.enabled:true}") boolean rateLimitEnabled,
+                                    @Value("${ledger.rate-limit.requests-per-minute:600}") int requestsPerMinute)
+            throws Exception {
         return http
                 // Stateless API: no session, no cookies, so no CSRF risk and no login form.
                 .csrf(AbstractHttpConfigurer::disable)
@@ -35,6 +40,9 @@ public class SecurityConfig {
                 .logout(AbstractHttpConfigurer::disable)
                 .addFilterBefore(new ApiKeyAuthenticationFilter(clients, objectMapper, meterRegistry),
                         AnonymousAuthenticationFilter.class)
+                // After authentication (it needs the caller), before any work (ADR 0023).
+                .addFilterAfter(new RateLimitFilter(rateLimitCounter, objectMapper, meterRegistry,
+                        rateLimitEnabled, requestsPerMinute), ApiKeyAuthenticationFilter.class)
                 .authorizeHttpRequests(auth -> auth
                         // Public: the demo UI page and its assets (the UI then sends the key),
                         // API docs, health probes, and metrics (restrict by network in production).

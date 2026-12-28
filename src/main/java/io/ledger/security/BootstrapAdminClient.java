@@ -12,7 +12,11 @@ import org.springframework.stereotype.Component;
 /**
  * Creates the first ADMIN client from {@code ledger.security.bootstrap-admin-key} (env
  * {@code LEDGER_ADMIN_API_KEY}), so a fresh install can create further clients through the API.
- * Safe to run on every start and on several instances: the insert is "if absent" on the key hash.
+ *
+ * <p>Only when no active ADMIN exists (ADR 0022): on the first start, or as break-glass recovery
+ * after every admin was deactivated. While an admin exists the variable is ignored, so rotating the
+ * bootstrap admin's key through the API is not undone by the next restart. Safe on several
+ * instances starting at once: the insert is also "if absent" on the key hash.
  */
 @Component
 public class BootstrapAdminClient implements ApplicationRunner {
@@ -41,8 +45,10 @@ public class BootstrapAdminClient implements ApplicationRunner {
             log.warn("No bootstrap admin key configured (LEDGER_ADMIN_API_KEY); only existing clients can log in");
             return;
         }
-        if (clients.insertAdminIfAbsent("bootstrap-admin", ApiKeys.hash(adminKey)) == 1) {
+        if (clients.insertAdminIfNoneActive("bootstrap-admin", ApiKeys.hash(adminKey)) == 1) {
             log.info("Created the bootstrap admin client");
+        } else {
+            log.debug("An active admin client exists; LEDGER_ADMIN_API_KEY is not used");
         }
     }
 }
