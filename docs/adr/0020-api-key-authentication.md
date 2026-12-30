@@ -71,5 +71,6 @@ Alternatives considered:
   `-e API_KEY=...`, and the Ledger Explorer has an API key field (kept in the browser's localStorage).
 - One indexed lookup per request. No caching of keys yet. A deactivated key (`active = false`) stops
   working on the next request.
-- Not done yet: ~~key rotation, deactivation through the API~~ (done in ADR 0022), rate limiting per
-  client, and scoping metrics (`/actuator/prometheus` stays public; restrict it by network in production).
+- Not done yet: ~~key rotation, deactivation through the API~~ (done in ADR 0022), ~~rate limiting
+  per client~~ (done in ADR 0023), and scoping metrics (`/actuator/prometheus` stays public; restrict
+  it by network in production).
